@@ -25,6 +25,7 @@ class JobBackend(ABC):
             status_filename.unlink(missing_ok=True)
         return script_filename
 
+
 class ConfiguredBackend(JobBackend):
     """Backend using YAML configuration for defaults and command templates."""
 

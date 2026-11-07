@@ -31,7 +31,7 @@ def load_config(default_config_name: str) -> DictConfig:
     return config
 
 
-def prepare_argument_parser(config: DictConfig) -> ArgumentParser:
+def prepare_argument_parser() -> ArgumentParser:
     parser = ArgumentParser()
     parser.add_argument("--print_config", action="store_true")
     parser.add_argument("--config", type=Path)
@@ -86,7 +86,7 @@ def create_main(backend_cls: type[JobBackend], default_config_name: str) -> Call
 
     def main() -> None:
         config = load_config(default_config_name)
-        args = prepare_argument_parser(config).parse_args()
+        args = prepare_argument_parser().parse_args()
         backend_cls(config).run(create_job(args))
 
     return main

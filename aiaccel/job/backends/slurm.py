@@ -12,7 +12,7 @@ class SlurmBackend(SchedulerBackend):
 
     def _submit_command(self) -> str:
         job = self._job
-        return f"{self.config.sbatch.format(job=job)} {self.config[job.mode].sbatch_job.format(args=args)}"
+        return f"{self.config.sbatch.format(job=job)} {self.config[job.mode].sbatch_args.format(job=job)}"
 
     def _prepare_command(self) -> str:
         job = self._job

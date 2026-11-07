@@ -54,7 +54,7 @@ done
         return command
 
     def _status_paths(self) -> tuple[Path, list[Path], str]:
-        job, args = self._job, self._args
+        job = self._job
         if isinstance(job, (CPUArrayJob, GPUArrayJob)):
             if job.n_tasks < 1 or job.n_tasks_per_proc < 1 or job.n_procs < 1:
                 raise ValueError("Array task and process counts must be positive")
