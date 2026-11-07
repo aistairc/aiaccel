@@ -5,7 +5,7 @@ from argparse import Namespace
 import re
 
 from aiaccel.job.job import Job
-from aiaccel.job.scheduler import SchedulerBackend, format_job_name
+from aiaccel.job.backends.scheduler_backend import SchedulerBackend, format_job_name
 
 
 class SGEBackend(SchedulerBackend):

@@ -4,11 +4,10 @@
 # SPDX-License-Identifier: MIT
 
 from aiaccel.job.backends.slurm import SlurmBackend
-from aiaccel.job.cli import main as run_cli
+from aiaccel.job.cli import create_main
 
 
-def main() -> None:
-    run_cli(SlurmBackend, "slurm.yaml")
+main = create_main(SlurmBackend, "slurm.yaml")
 
 
 if __name__ == "__main__":

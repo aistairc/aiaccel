@@ -4,11 +4,10 @@
 # SPDX-License-Identifier: MIT
 
 from aiaccel.job.backends.pbs import PBSBackend
-from aiaccel.job.cli import main as run_cli
+from aiaccel.job.cli import create_main
 
 
-def main() -> None:
-    run_cli(PBSBackend, "pbs.yaml")
+main = create_main(PBSBackend, "pbs.yaml")
 
 
 if __name__ == "__main__":

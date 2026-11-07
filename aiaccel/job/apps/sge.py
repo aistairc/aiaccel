@@ -4,11 +4,10 @@
 # SPDX-License-Identifier: MIT
 
 from aiaccel.job.backends.sge import SGEBackend
-from aiaccel.job.cli import main as run_cli
+from aiaccel.job.cli import create_main
 
 
-def main() -> None:
-    run_cli(SGEBackend, "sge.yaml")
+main = create_main(SgeBackend, "sge.yaml")
 
 
 if __name__ == "__main__":

@@ -8,9 +8,8 @@ import subprocess
 
 from omegaconf import DictConfig
 
-from aiaccel.job.backend import JobBackend
+from aiaccel.job.backends.backend import JobBackend, job_arguments, write_job_script
 from aiaccel.job.job import CPUArrayJob, GPUArrayJob, Job
-from aiaccel.job.scheduler import job_arguments, write_job_script
 
 logger = logging.getLogger(__name__)
 

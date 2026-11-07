@@ -4,11 +4,10 @@
 # SPDX-License-Identifier: MIT
 
 from aiaccel.job.backends.local import LocalBackend
-from aiaccel.job.cli import main as run_cli
+from aiaccel.job.cli import create_main
 
 
-def main() -> None:
-    run_cli(LocalBackend, "local.yaml")
+main = create_main(LocalBackend, "local.yaml")
 
 
 if __name__ == "__main__":

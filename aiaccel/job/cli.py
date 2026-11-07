@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 from argparse import ArgumentParser, Namespace
+from collections.abc import Callable
 from importlib import resources
 import os
 from pathlib import Path
@@ -10,7 +11,7 @@ from typing import cast
 from omegaconf import DictConfig
 
 from aiaccel.config import prepare_config, print_config, setup_omegaconf
-from aiaccel.job.backend import JobBackend
+from aiaccel.job.backends.backend import JobBackend
 from aiaccel.job.job import CPUArrayJob, CPUJob, GPUArrayJob, GPUJob, Job, MPIJob, TrainJob
 
 setup_omegaconf()
@@ -81,8 +82,12 @@ def create_job(args: Namespace) -> Job:
             raise ValueError(f"Unsupported job mode: {args.mode}")
 
 
-def main(backend_cls: type[JobBackend], default_config_name: str) -> None:
-    """Load backend settings and run the requested job."""
-    config = load_config(default_config_name)
-    args = prepare_argument_parser(config).parse_args()
-    backend_cls(config).run(create_job(args))
+def create_main(backend_cls: type[JobBackend], default_config_name: str) -> Callable[[], None]:
+    """Create an argument-free CLI entry point for a backend."""
+
+    def main() -> None:
+        config = load_config(default_config_name)
+        args = prepare_argument_parser(config).parse_args()
+        backend_cls(config).run(create_job(args))
+
+    return main

@@ -11,7 +11,8 @@ from omegaconf import OmegaConf
 from aiaccel.job.backends.local import LocalBackend
 from aiaccel.job.cli import create_job, prepare_argument_parser
 from aiaccel.job.job import CPUArrayJob, CPUJob, GPUArrayJob, GPUJob, MPIJob, TrainJob
-from aiaccel.job.scheduler import job_arguments, wait_for_status_files, write_job_script
+from aiaccel.job.backends.backend import job_arguments, write_job_script
+from aiaccel.job.backends.scheduler_backend import wait_for_status_files
 
 
 @pytest.mark.parametrize(
