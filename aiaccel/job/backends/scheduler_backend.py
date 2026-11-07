@@ -8,7 +8,6 @@ import shlex
 import subprocess
 import time
 
-
 from aiaccel.job.backends.backend import JobBackend
 from aiaccel.job.job import CPUArrayJob, GPUArrayJob, Job
 
@@ -77,12 +76,10 @@ done
                 time.sleep(1.0)
                 if self.config.get("use_scandir", False):  # Refresh the file system if needed
                     os.scandir(status_filename.parent)
-    
             status = int(status_filename.read_text())
             if status != 0:
                 raise RuntimeError(f"Job failed with {status} exit code.")
             status_filename.unlink()
-    
 
     def _format_job_name(self, name: object) -> str:
         name = str(name).replace("/", "_").replace(" ", "_")

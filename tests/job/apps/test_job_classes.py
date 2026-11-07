@@ -3,18 +3,15 @@
 
 from argparse import Namespace
 from pathlib import Path
-import subprocess
 
 import pytest
 from omegaconf import OmegaConf
 
 from aiaccel.job.backends.local import LocalBackend
-from aiaccel.job.cli import create_job, prepare_argument_parser
+from aiaccel.job.backends.pbs import PBSBackend
+from aiaccel.job.cli import create_job
 from aiaccel.job.job import CPUArrayJob, CPUJob, GPUArrayJob, GPUJob, MPIJob, TrainJob
-from aiaccel.job.backends.scheduler_backend import SchedulerBackend
-
-
-@pytest.mark.parametrize(
+\n\n@pytest.mark.parametrize(
     ("mode", "n_tasks", "job_type"),
     [
         ("cpu", None, CPUJob),
@@ -79,10 +76,7 @@ def test_status_files(tmp_path: Path) -> None:
     backend._write_job_script(job, "#!/bin/bash\n", [status])
     assert not status.exists()
     status.write_text("0")
-    class StubScheduler(SchedulerBackend):
-        pass
-
-    scheduler = StubScheduler(OmegaConf.create({"use_scandir": False}))
+    scheduler = PBSBackend(OmegaConf.create({"use_scandir": False}))
     scheduler._wait_for_status_files([status])
     assert not status.exists()
     status.write_text("3")
