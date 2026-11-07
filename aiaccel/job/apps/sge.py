@@ -7,7 +7,7 @@ from aiaccel.job.backends.sge import SGEBackend
 from aiaccel.job.cli import create_main
 
 
-main = create_main(SgeBackend, "sge.yaml")
+main = create_main(SGEBackend, "sge.yaml")
 
 
 if __name__ == "__main__":
