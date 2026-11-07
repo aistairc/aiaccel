@@ -1,7 +1,7 @@
 # Copyright (C) 2025 National Institute of Advanced Industrial Science and Technology (AIST)
 # SPDX-License-Identifier: MIT
 
-from argparse import ArgumentParser, Namespace
+from argparse import ArgumentDefaultsHelpFormatter, ArgumentParser, Namespace
 from collections.abc import Callable
 from importlib import resources
 import os
@@ -31,28 +31,33 @@ def load_config(default_config_name: str) -> DictConfig:
     return config
 
 
-def prepare_argument_parser() -> ArgumentParser:
+def prepare_argument_parser(config: DictConfig) -> ArgumentParser:
     parser = ArgumentParser()
     parser.add_argument("--print_config", action="store_true")
     parser.add_argument("--config", type=Path)
     sub_parsers = parser.add_subparsers(dest="mode", required=True)
 
     common = ArgumentParser(add_help=False)
-    common.add_argument("--walltime")
+    common.add_argument("--walltime", default=config.walltime, help="Job walltime")
     common.add_argument("log_filename", type=Path)
     common.add_argument("command", nargs="+")
 
     for mode in ("cpu", "gpu"):
-        sub_parser = sub_parsers.add_parser(mode, parents=[common])
+        sub_parser = sub_parsers.add_parser(
+            mode, parents=[common], formatter_class=ArgumentDefaultsHelpFormatter
+        )
+        array = config[f"{mode}-array"]
         sub_parser.add_argument("--n_tasks", type=int)
-        sub_parser.add_argument("--n_tasks_per_proc", type=int, default=None)
-        sub_parser.add_argument("--n_procs", type=int, default=None)
+        sub_parser.add_argument(
+            "--n_tasks_per_proc", type=int, default=array.n_tasks_per_proc, help="Tasks per process"
+        )
+        sub_parser.add_argument("--n_procs", type=int, default=array.n_procs, help="Processes per job")
 
-    sub_parser = sub_parsers.add_parser("mpi", parents=[common])
+    sub_parser = sub_parsers.add_parser("mpi", parents=[common], formatter_class=ArgumentDefaultsHelpFormatter)
     sub_parser.add_argument("--n_procs", type=int, required=True)
-    sub_parser.add_argument("--n_nodes", type=int, default=None)
+    sub_parser.add_argument("--n_nodes", type=int, default=config["mpi"].n_nodes, help="MPI nodes")
 
-    sub_parser = sub_parsers.add_parser("train", parents=[common])
+    sub_parser = sub_parsers.add_parser("train", parents=[common], formatter_class=ArgumentDefaultsHelpFormatter)
     sub_parser.add_argument("--n_gpus", type=int)
 
     return parser
@@ -86,7 +91,7 @@ def create_main(backend_cls: type[JobBackend], default_config_name: str) -> Call
 
     def main() -> None:
         config = load_config(default_config_name)
-        args = prepare_argument_parser().parse_args()
+        args = prepare_argument_parser(config).parse_args()
         backend_cls(config).run(create_job(args))
 
     return main
