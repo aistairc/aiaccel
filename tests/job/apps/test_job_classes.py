@@ -11,8 +11,7 @@ from omegaconf import OmegaConf
 from aiaccel.job.backends.local import LocalBackend
 from aiaccel.job.cli import create_job, prepare_argument_parser
 from aiaccel.job.job import CPUArrayJob, CPUJob, GPUArrayJob, GPUJob, MPIJob, TrainJob
-from aiaccel.job.backends.backend import job_arguments, write_job_script
-from aiaccel.job.backends.scheduler_backend import wait_for_status_files
+from aiaccel.job.backends.scheduler_backend import SchedulerBackend
 
 
 @pytest.mark.parametrize(
@@ -46,7 +45,7 @@ def test_job_classes(mode: str, n_tasks: int | None, job_type: type, tmp_path: P
 def test_backend_defaults(tmp_path: Path) -> None:
     config = OmegaConf.create({"walltime": "1:0:0", "gpu-array": {"n_procs": 8, "n_tasks_per_proc": 64}})
     job = GPUArrayJob(command=["echo", "test"], log_filename=tmp_path / "test.log", n_tasks=32)
-    args = job_arguments(job, config)
+    args = LocalBackend(config)._job_arguments(job)
     assert args.n_procs == 8
     assert args.n_tasks_per_proc == 64
 
@@ -75,11 +74,17 @@ def test_status_files(tmp_path: Path) -> None:
     path = tmp_path / "test.log"
     status = path.with_suffix(".out")
     status.write_text("17")
-    write_job_script(path, "#!/bin/bash\n", [status])
+    backend = LocalBackend(OmegaConf.create({}))
+    job = CPUJob(command=["true"], log_filename=path)
+    backend._write_job_script(job, "#!/bin/bash\n", [status])
     assert not status.exists()
     status.write_text("0")
-    wait_for_status_files([status])
+    class StubScheduler(SchedulerBackend):
+        pass
+
+    scheduler = StubScheduler(OmegaConf.create({"use_scandir": False}))
+    scheduler._wait_for_status_files([status])
     assert not status.exists()
     status.write_text("3")
     with pytest.raises(RuntimeError, match="Job failed with 3"):
-        wait_for_status_files([status])
+        scheduler._wait_for_status_files([status])

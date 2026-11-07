@@ -6,20 +6,15 @@ from math import ceil
 import shlex
 import subprocess
 
-from omegaconf import DictConfig
-
-from aiaccel.job.backends.backend import JobBackend, job_arguments, write_job_script
+from aiaccel.job.backends.backend import JobBackend
 from aiaccel.job.job import CPUArrayJob, GPUArrayJob, Job
 
 logger = logging.getLogger(__name__)
 
 
 class LocalBackend(JobBackend):
-    def __init__(self, config: DictConfig) -> None:
-        self.config = config
-
     def run(self, job: Job) -> None:
-        args = job_arguments(job, self.config)
+        args = self._job_arguments(job)
         for key in ("walltime", "n_nodes", "n_tasks_per_proc"):
             if getattr(args, key, None) is not None:
                 logger.warning(f"Argument '{key}' is defined for compatibility and will not be used in aiaccel-job local.")
@@ -64,5 +59,5 @@ trap 'kill 0' INT
 
 {command}
 """
-        filename = write_job_script(job.log_filename, script)
+        filename = self._write_job_script(job, script)
         subprocess.run(f"bash {shlex.quote(str(filename))}", shell=True, check=True)

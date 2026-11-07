@@ -2,35 +2,15 @@
 # SPDX-License-Identifier: MIT
 
 from abc import abstractmethod
-from argparse import Namespace
 import os
 from pathlib import Path
 import shlex
 import subprocess
 import time
 
-from omegaconf import DictConfig
 
-from aiaccel.job.backends.backend import JobBackend, job_arguments, write_job_script
+from aiaccel.job.backends.backend import JobBackend
 from aiaccel.job.job import CPUArrayJob, GPUArrayJob, Job
-
-
-def wait_for_status_files(status_filenames: list[Path], use_scandir: bool = False) -> None:
-    for status_filename in status_filenames:
-        while not status_filename.exists():
-            time.sleep(1.0)
-            if use_scandir:  # Refresh the file system if needed
-                os.scandir(status_filename.parent)
-
-        status = int(status_filename.read_text())
-        if status != 0:
-            raise RuntimeError(f"Job failed with {status} exit code.")
-        status_filename.unlink()
-
-
-def format_job_name(name: object) -> str:
-    name = str(name).replace("/", "_").replace(" ", "_")
-    return f"_{name}" if name[:1].isdigit() else name
 
 
 class SchedulerBackend(JobBackend):
@@ -39,18 +19,16 @@ class SchedulerBackend(JobBackend):
     array_index_var: str
     array_log_suffix: str
 
-    def __init__(self, config: DictConfig) -> None:
-        self.config = config
-
     @abstractmethod
-    def submit_command(self, job: Job, args: Namespace) -> str:
+    def _submit_command(self) -> str:
         """Return the scheduler command, including resource options."""
 
     @abstractmethod
-    def render_script(self, job: Job, args: Namespace, command: str, log_filename: str, status_filename: Path) -> str:
+    def _render_script(self, command: str, log_filename: str, status_filename: Path) -> str:
         """Render backend-specific scheduler directives and shell prologue."""
 
-    def prepare_command(self, job: Job, args: Namespace) -> str:
+    def _prepare_command(self) -> str:
+        job, args = self._job, self._args
         command = self.config[job.mode].job.format(command=shlex.join(job.command), args=args)
         if isinstance(job, (CPUArrayJob, GPUArrayJob)):
             prefix = shlex.quote(str(job.log_filename.with_suffix("")))
@@ -76,7 +54,8 @@ done
 """
         return command
 
-    def status_paths(self, job: Job, args: Namespace) -> tuple[Path, list[Path], str]:
+    def _status_paths(self) -> tuple[Path, list[Path], str]:
+        job, args = self._job, self._args
         if isinstance(job, (CPUArrayJob, GPUArrayJob)):
             if args.n_tasks < 1 or args.n_tasks_per_proc < 1 or args.n_procs < 1:
                 raise ValueError("Array task and process counts must be positive")
@@ -92,15 +71,33 @@ done
             log = shlex.quote(str(job.log_filename))
         return status, statuses, log
 
+    def _wait_for_status_files(self, status_filenames: list[Path]) -> None:
+        for status_filename in status_filenames:
+            while not status_filename.exists():
+                time.sleep(1.0)
+                if self.config.get("use_scandir", False):  # Refresh the file system if needed
+                    os.scandir(status_filename.parent)
+    
+            status = int(status_filename.read_text())
+            if status != 0:
+                raise RuntimeError(f"Job failed with {status} exit code.")
+            status_filename.unlink()
+    
+
+    def _format_job_name(self, name: object) -> str:
+        name = str(name).replace("/", "_").replace(" ", "_")
+        return f"_{name}" if name[:1].isdigit() else name
+
     def run(self, job: Job) -> None:
-        args = job_arguments(job, self.config)
-        status, statuses, log = self.status_paths(job, args)
-        command = self.prepare_command(job, args)
-        script = self.render_script(job, args, command, log, status)
-        script_filename = write_job_script(job.log_filename, script, statuses)
+        self._job = job
+        self._args = self._job_arguments(job)
+        status, statuses, log = self._status_paths()
+        command = self._prepare_command()
+        script = self._render_script(command, log, status)
+        script_filename = self._write_job_script(job, script, statuses)
         subprocess.run(
-            f"{self.submit_command(job, args)} {shlex.quote(str(script_filename))}",
+            f"{self._submit_command()} {shlex.quote(str(script_filename))}",
             shell=True,
             check=True,
         )
-        wait_for_status_files(statuses, self.config.get("use_scandir", False))
+        self._wait_for_status_files(statuses)

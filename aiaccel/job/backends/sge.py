@@ -1,19 +1,19 @@
 # Copyright (C) 2025 National Institute of Advanced Industrial Science and Technology (AIST)
 # SPDX-License-Identifier: MIT
 
-from argparse import Namespace
 import re
 
-from aiaccel.job.job import Job
-from aiaccel.job.backends.scheduler_backend import SchedulerBackend, format_job_name
+from pathlib import Path
+from aiaccel.job.backends.scheduler_backend import SchedulerBackend
 
 
 class SGEBackend(SchedulerBackend):
     array_index_var = "SGE_TASK_ID"
     array_log_suffix = ".$TASK_ID.log"
 
-    def submit_command(self, job: Job, args: Namespace) -> str:
-        name = format_job_name(self.config.get("job_name", job.log_filename.with_suffix("")))
+    def _submit_command(self) -> str:
+        job, args = self._job, self._args
+        name = self._format_job_name(self.config.get("job_name", job.log_filename.with_suffix("")))
         qsub = self.config.qsub.format(args=args, job_name=name)
         options = self.config[job.mode].qsub_args.format(args=args)
         notify_pattern = re.compile(r"(?<!\S)-notify(?=\s|$)")
@@ -21,7 +21,7 @@ class SGEBackend(SchedulerBackend):
             options = f"-notify {options}" if options else "-notify"
         return f"{qsub} {options}"
 
-    def render_script(self, job: Job, args: Namespace, command: str, log_filename: str, status_filename: object) -> str:
+    def _render_script(self, command: str, log_filename: str, status_filename: Path) -> str:
         return f"""\
 #! /bin/bash
 
