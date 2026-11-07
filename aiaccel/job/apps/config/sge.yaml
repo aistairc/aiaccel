@@ -6,7 +6,7 @@ script_prologue: |
 
   export CUDA_VISIBLE_DEVICES=all
 
-qsub: "qsub -g $JOB_GROUP -l h_rt={args.walltime} -N {job_name}"
+qsub: "qsub -g $JOB_GROUP -l h_rt={job.walltime} -N {job_name}"
 
 cpu:
   qsub_args: "-l cpu_40=1"
@@ -15,7 +15,7 @@ cpu:
 cpu-array:
   n_tasks_per_proc: 128
   n_procs: 20
-  qsub_args: "-l cpu_40=1 -t 1-{args.n_tasks}:$(( {args.n_tasks_per_proc} * {args.n_procs} ))"
+  qsub_args: "-l cpu_40=1 -t 1-{job.n_tasks}:$(( {job.n_tasks_per_proc} * {job.n_procs} ))"
   job: "{command}"
 
 gpu:
@@ -25,29 +25,29 @@ gpu:
 gpu-array:
   n_tasks_per_proc: 128
   n_procs: 1
-  qsub_args: "-l gpu_1=1 -t 1-{args.n_tasks}:$(( {args.n_tasks_per_proc} * {args.n_procs} ))"
+  qsub_args: "-l gpu_1=1 -t 1-{job.n_tasks}:$(( {job.n_tasks_per_proc} * {job.n_procs} ))"
   job: "{command}"
 
 mpi:
   n_nodes: 1
-  qsub_args: "-l cpu_40={args.n_nodes}"
+  qsub_args: "-l cpu_40={job.n_nodes}"
   job: |
     source /etc/profile.d/modules.sh
     module load openmpi
 
-        mpirun -np {args.n_procs} --npernode $(( {args.n_procs} / {args.n_nodes} )) \
+        mpirun -np {job.n_procs} --npernode $(( {job.n_procs} / {job.n_nodes} )) \
             -mca pml ob1 -mca btl self,tcp -mca btl_tcp_if_include bond0 \
             {command}
 
 train:
-  qsub_args: "-l $( (({args.n_gpus}==1)) && printf node_q || printf node_f )=$(( ({args.n_gpus} + 3) / 4 ))"
+  qsub_args: "-l $( (({job.n_gpus}==1)) && printf node_q || printf node_f )=$(( ({job.n_gpus} + 3) / 4 ))"
   job: |
     source /etc/profile.d/modules.sh
     module load openmpi
 
     n_gpus=$(nvidia-smi -L | wc -l)
 
-        mpirun -np {args.n_gpus} -map-by ppr:$n_gpus:node:PE=48 \
+        mpirun -np {job.n_gpus} -map-by ppr:$n_gpus:node:PE=48 \
             -mca pml ob1 -mca btl self,tcp -mca btl_tcp_if_include bond0 \
             -x MAIN_ADDR=$(hostname -i) \
             -x MAIN_PORT=3000 \

@@ -11,7 +11,7 @@ from aiaccel.job.backends.local import LocalBackend
 from aiaccel.job.backends.pbs import PBSBackend
 from aiaccel.job.cli import create_job
 from aiaccel.job.job import CPUArrayJob, CPUJob, GPUArrayJob, GPUJob, MPIJob, TrainJob
-\n\n@pytest.mark.parametrize(
+@pytest.mark.parametrize(
     ("mode", "n_tasks", "job_type"),
     [
         ("cpu", None, CPUJob),
@@ -42,9 +42,10 @@ def test_job_classes(mode: str, n_tasks: int | None, job_type: type, tmp_path: P
 def test_backend_defaults(tmp_path: Path) -> None:
     config = OmegaConf.create({"walltime": "1:0:0", "gpu-array": {"n_procs": 8, "n_tasks_per_proc": 64}})
     job = GPUArrayJob(command=["echo", "test"], log_filename=tmp_path / "test.log", n_tasks=32)
-    args = LocalBackend(config)._job_arguments(job)
-    assert args.n_procs == 8
-    assert args.n_tasks_per_proc == 64
+    resolved = LocalBackend(config)._resolve_job(job)
+    assert resolved.n_procs == 8
+    assert resolved.n_tasks_per_proc == 64
+    assert job.n_procs is None
 
 
 def test_local_backend(tmp_path: Path) -> None:

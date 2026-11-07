@@ -8,11 +8,11 @@ import shlex
 import subprocess
 import time
 
-from aiaccel.job.backends.backend import JobBackend
+from aiaccel.job.backends.backend import ConfiguredBackend
 from aiaccel.job.job import CPUArrayJob, GPUArrayJob, Job
 
 
-class SchedulerBackend(JobBackend):
+class SchedulerBackend(ConfiguredBackend):
     """Shared synchronous workflow for script-based batch schedulers."""
 
     array_index_var: str
@@ -27,21 +27,21 @@ class SchedulerBackend(JobBackend):
         """Render backend-specific scheduler directives and shell prologue."""
 
     def _prepare_command(self) -> str:
-        job, args = self._job, self._args
-        command = self.config[job.mode].job.format(command=shlex.join(job.command), args=args)
+        job = self._job
+        command = self.config[job.mode].job.format(command=shlex.join(job.command), job=job)
         if isinstance(job, (CPUArrayJob, GPUArrayJob)):
             prefix = shlex.quote(str(job.log_filename.with_suffix("")))
             index = self.array_index_var
             return f"""\
-for LOCAL_PROC_INDEX in {{1..{args.n_procs}}}; do
-    TASK_INDEX=$(( {index} + {args.n_tasks_per_proc} * (LOCAL_PROC_INDEX - 1) ))
+for LOCAL_PROC_INDEX in {{1..{job.n_procs}}}; do
+    TASK_INDEX=$(( {index} + {job.n_tasks_per_proc} * (LOCAL_PROC_INDEX - 1) ))
 
-    if [[ $TASK_INDEX -gt {args.n_tasks} ]]; then
+    if [[ $TASK_INDEX -gt {job.n_tasks} ]]; then
         break
     fi
 
     TASK_INDEX=$TASK_INDEX \\
-    TASK_STEPSIZE={args.n_tasks_per_proc} \\
+    TASK_STEPSIZE={job.n_tasks_per_proc} \\
         {command} > {prefix}.${{{index}}}-${{LOCAL_PROC_INDEX}}.log 2>&1 &
 
     pids[$LOCAL_PROC_INDEX]=$!
@@ -56,12 +56,12 @@ done
     def _status_paths(self) -> tuple[Path, list[Path], str]:
         job, args = self._job, self._args
         if isinstance(job, (CPUArrayJob, GPUArrayJob)):
-            if args.n_tasks < 1 or args.n_tasks_per_proc < 1 or args.n_procs < 1:
+            if job.n_tasks < 1 or job.n_tasks_per_proc < 1 or job.n_procs < 1:
                 raise ValueError("Array task and process counts must be positive")
             status = job.log_filename.with_suffix(f".${{{self.array_index_var}}}.out")
             statuses = [
                 job.log_filename.with_suffix(f".{idx + 1}.out")
-                for idx in range(0, args.n_tasks, args.n_tasks_per_proc * args.n_procs)
+                for idx in range(0, job.n_tasks, job.n_tasks_per_proc * job.n_procs)
             ]
             log = shlex.quote(str(job.log_filename.with_suffix(self.array_log_suffix)))
         else:
@@ -86,8 +86,8 @@ done
         return f"_{name}" if name[:1].isdigit() else name
 
     def run(self, job: Job) -> None:
-        self._job = job
-        self._args = self._job_arguments(job)
+        self._job = self._resolve_job(job)
+        job = self._job
         status, statuses, log = self._status_paths()
         command = self._prepare_command()
         script = self._render_script(command, log, status)

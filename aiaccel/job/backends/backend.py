@@ -2,38 +2,20 @@
 # SPDX-License-Identifier: MIT
 
 from abc import ABC, abstractmethod
-from argparse import Namespace
-from dataclasses import asdict
+from dataclasses import replace
 from pathlib import Path
 
 from omegaconf import DictConfig
 
-from aiaccel.job.job import CPUArrayJob, GPUArrayJob, Job
+from aiaccel.job.job import CPUArrayJob, GPUArrayJob, Job, MPIJob
 
 
 class JobBackend(ABC):
     """Execute a workload synchronously."""
 
-    def __init__(self, config: DictConfig) -> None:
-        self.config = config
-
     @abstractmethod
     def run(self, job: Job) -> None:
         """Run a job to completion, raising an exception on failure."""
-
-    def _job_arguments(self, job: Job) -> Namespace:
-        """Resolve backend defaults for a job without modifying it."""
-        values = asdict(job)
-        if isinstance(job, (CPUArrayJob, GPUArrayJob)):
-            values["n_tasks_per_proc"] = (
-                job.n_tasks_per_proc if job.n_tasks_per_proc is not None else self.config[job.mode].n_tasks_per_proc
-            )
-            values["n_procs"] = job.n_procs if job.n_procs is not None else self.config[job.mode].n_procs
-        elif job.mode == "mpi" and values["n_nodes"] is None:
-            values["n_nodes"] = self.config["mpi"].n_nodes
-        if values["walltime"] is None:
-            values["walltime"] = self.config.walltime
-        return Namespace(**values)
 
     def _write_job_script(self, job: Job, script: str, status_filenames: list[Path] | None = None) -> Path:
         job.log_filename.parent.mkdir(exist_ok=True, parents=True)
@@ -42,3 +24,23 @@ class JobBackend(ABC):
         for status_filename in status_filenames or []:
             status_filename.unlink(missing_ok=True)
         return script_filename
+
+class ConfiguredBackend(JobBackend):
+    """Backend using YAML configuration for defaults and command templates."""
+
+    def __init__(self, config: DictConfig) -> None:
+        self.config = config
+
+    def _resolve_job(self, job: Job) -> Job:
+        """Return a job with backend-specific defaults filled in."""
+        defaults = {}
+        if job.walltime is None:
+            defaults["walltime"] = self.config.get("walltime")
+        if isinstance(job, (CPUArrayJob, GPUArrayJob)):
+            if job.n_tasks_per_proc is None:
+                defaults["n_tasks_per_proc"] = self.config[job.mode].n_tasks_per_proc
+            if job.n_procs is None:
+                defaults["n_procs"] = self.config[job.mode].n_procs
+        elif isinstance(job, MPIJob) and job.n_nodes is None:
+            defaults["n_nodes"] = self.config["mpi"].n_nodes
+        return replace(job, **defaults)

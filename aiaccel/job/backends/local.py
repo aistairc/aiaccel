@@ -6,26 +6,26 @@ from math import ceil
 import shlex
 import subprocess
 
-from aiaccel.job.backends.backend import JobBackend
+from aiaccel.job.backends.backend import ConfiguredBackend
 from aiaccel.job.job import CPUArrayJob, GPUArrayJob, Job
 
 logger = logging.getLogger(__name__)
 
 
-class LocalBackend(JobBackend):
+class LocalBackend(ConfiguredBackend):
     def run(self, job: Job) -> None:
-        args = self._job_arguments(job)
+        job = self._resolve_job(job)
         for key in ("walltime", "n_nodes", "n_tasks_per_proc"):
-            if getattr(args, key, None) is not None:
+            if getattr(job, key, None) is not None:
                 logger.warning(f"Argument '{key}' is defined for compatibility and will not be used in aiaccel-job local.")
 
-        command = self.config[job.mode].job.format(command=shlex.join(job.command), args=args)
+        command = self.config[job.mode].job.format(command=shlex.join(job.command), job=job)
         if isinstance(job, (CPUArrayJob, GPUArrayJob)):
-            if job.n_tasks < 1 or args.n_procs < 1:
+            if job.n_tasks < 1 or job.n_procs < 1:
                 raise ValueError("Array task and process counts must be positive")
-            n_tasks_per_proc = ceil(job.n_tasks / args.n_procs)
+            n_tasks_per_proc = ceil(job.n_tasks / job.n_procs)
             command = f"""\
-for LOCAL_PROC_INDEX in {{1..{args.n_procs}}}; do
+for LOCAL_PROC_INDEX in {{1..{job.n_procs}}}; do
     TASK_INDEX=$(( 1 + {n_tasks_per_proc} * (LOCAL_PROC_INDEX - 1) ))
 
     if [[ $TASK_INDEX -gt {job.n_tasks} ]]; then

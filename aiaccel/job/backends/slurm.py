@@ -11,8 +11,8 @@ class SlurmBackend(SchedulerBackend):
     array_log_suffix = ".%a.log"
 
     def _submit_command(self) -> str:
-        job, args = self._job, self._args
-        return f"{self.config.sbatch.format(args=args)} {self.config[job.mode].sbatch_args.format(args=args)}"
+        job = self._job
+        return f"{self.config.sbatch.format(job=job)} {self.config[job.mode].sbatch_job.format(args=args)}"
 
     def _prepare_command(self) -> str:
         job = self._job
@@ -25,7 +25,7 @@ class SlurmBackend(SchedulerBackend):
         return f"""\
 #! /bin/bash
 #SBATCH -o {log_filename}
-#SBATCH -t {self._args.walltime}
+#SBATCH -t {self._job.walltime}
 
 set -eE -o pipefail
 trap 'echo $? > "{status_filename}"' ERR EXIT  # at error and exit

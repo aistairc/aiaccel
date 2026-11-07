@@ -11,9 +11,9 @@ class PBSBackend(SchedulerBackend):
     array_log_suffix = ".^array_index^.log"
 
     def _submit_command(self) -> str:
-        job, args = self._job, self._args
+        job = self._job
         name = self._format_job_name(self.config.get("job_name", job.log_filename.with_suffix("")))
-        return f"{self.config.qsub.format(args=args, job_name=name)} {self.config[job.mode].qsub_args.format(args=args)}"
+        return f"{self.config.qsub.format(job=job, job_name=name)} {self.config[job.mode].qsub_job.format(job=job)}"
 
     def _render_script(self, command: str, log_filename: str, status_filename: Path) -> str:
         return f"""\
