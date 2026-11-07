@@ -87,14 +87,14 @@ def test_status_files(tmp_path: Path) -> None:
         scheduler._wait_for_status_files([status])
 
 
-def test_template_args_alias(tmp_path: Path) -> None:
+def test_template_job_reference(tmp_path: Path) -> None:
     backend = LocalBackend(OmegaConf.create({}))
     job = GPUArrayJob(command=["echo", "test"], log_filename=tmp_path / "test.log", n_procs=3)
-    assert backend._format_template("procs={args.n_procs}", job) == "procs=3"
+    assert backend._format_template("procs={job.n_procs}", job) == "procs=3"
 
 
-def test_deprecated_template_job_alias(tmp_path: Path) -> None:
+def test_deprecated_template_args_alias(tmp_path: Path) -> None:
     backend = LocalBackend(OmegaConf.create({}))
     job = GPUArrayJob(command=["echo", "test"], log_filename=tmp_path / "test.log", n_procs=3)
-    with pytest.warns(DeprecationWarning, match="use \\{args.xxx\\}"):
-        assert backend._format_template("procs={job.n_procs}", job) == "procs=3"
+    with pytest.warns(DeprecationWarning, match=r"use \\{job.xxx\\}"):
+        assert backend._format_template("procs={args.n_procs}", job) == "procs=3"

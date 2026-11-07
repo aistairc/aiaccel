@@ -19,17 +19,17 @@ gpu:
 gpu-array:
   n_tasks_per_proc: null
   n_procs: 8
-  job: "CUDA_VISIBLE_DEVICES=$(( LOCAL_PROC_INDEX % {args.n_procs} )) {command}"
+  job: "CUDA_VISIBLE_DEVICES=$(( LOCAL_PROC_INDEX % {job.n_procs} )) {command}"
 
 mpi:
   n_nodes: null
   job: |
-    mpirun -np {args.n_procs} \
+    mpirun -np {job.n_procs} \
         {command}
 
 train:
   job: |
-    mpirun -np {args.n_gpus} \
+    mpirun -np {job.n_gpus} \
         -x MAIN_ADDR=$(hostname -i) \
         -x MAIN_PORT=3000 \
         -x COLUMNS=120 \

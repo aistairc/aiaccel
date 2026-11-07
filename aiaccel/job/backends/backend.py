@@ -49,13 +49,13 @@ class ConfiguredBackend(JobBackend):
         return replace(job, **defaults)
 
     def _format_template(self, template: str, job: Job, **kwargs: object) -> str:
-        """Format a backend template, retaining deprecated {job.*} compatibility."""
+        """Format a backend template, retaining deprecated {args.*} compatibility."""
         if any(
-            field is not None and (field == "job" or field.startswith(("job.", "job[")))
+            field is not None and (field == "args" or field.startswith(("args.", "args[")))
             for _, field, _, _ in Formatter().parse(template)
         ):
             warnings.warn(
-                "{job.xxx} in job templates is deprecated; use {args.xxx} instead.",
+                "{args.xxx} in job templates is deprecated; use {job.xxx} instead.",
                 DeprecationWarning,
                 stacklevel=2,
             )
