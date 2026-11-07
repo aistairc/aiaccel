@@ -11,6 +11,8 @@ from aiaccel.job.backends.local import LocalBackend
 from aiaccel.job.backends.pbs import PBSBackend
 from aiaccel.job.cli import create_job
 from aiaccel.job.job import CPUArrayJob, CPUJob, GPUArrayJob, GPUJob, MPIJob, TrainJob
+
+
 @pytest.mark.parametrize(
     ("mode", "n_tasks", "job_type"),
     [
@@ -83,3 +85,16 @@ def test_status_files(tmp_path: Path) -> None:
     status.write_text("3")
     with pytest.raises(RuntimeError, match="Job failed with 3"):
         scheduler._wait_for_status_files([status])
+
+
+def test_template_args_alias(tmp_path: Path) -> None:
+    backend = LocalBackend(OmegaConf.create({}))
+    job = GPUArrayJob(command=["echo", "test"], log_filename=tmp_path / "test.log", n_procs=3)
+    assert backend._format_template("procs={args.n_procs}", job) == "procs=3"
+
+
+def test_deprecated_template_job_alias(tmp_path: Path) -> None:
+    backend = LocalBackend(OmegaConf.create({}))
+    job = GPUArrayJob(command=["echo", "test"], log_filename=tmp_path / "test.log", n_procs=3)
+    with pytest.warns(DeprecationWarning, match="use \\{args.xxx\\}"):
+        assert backend._format_template("procs={job.n_procs}", job) == "procs=3"

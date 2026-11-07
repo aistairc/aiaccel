@@ -28,7 +28,7 @@ class SchedulerBackend(ConfiguredBackend):
 
     def _prepare_command(self) -> str:
         job = self._job
-        command = self.config[job.mode].job.format(command=shlex.join(job.command), job=job)
+        command = self._format_template(self.config[job.mode].job, job, command=shlex.join(job.command))
         if isinstance(job, (CPUArrayJob, GPUArrayJob)):
             prefix = shlex.quote(str(job.log_filename.with_suffix("")))
             index = self.array_index_var

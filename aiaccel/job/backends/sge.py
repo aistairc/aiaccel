@@ -15,8 +15,8 @@ class SGEBackend(SchedulerBackend):
     def _submit_command(self) -> str:
         job = self._job
         name = self._format_job_name(self.config.get("job_name", job.log_filename.with_suffix("")))
-        qsub = self.config.qsub.format(job=job, job_name=name)
-        options = self.config[job.mode].qsub_args.format(job=job)
+        qsub = self._format_template(self.config.qsub, job, job_name=name)
+        options = self._format_template(self.config[job.mode].qsub_args, job)
         notify_pattern = re.compile(r"(?<!\S)-notify(?=\s|$)")
         if not notify_pattern.search(qsub) and not notify_pattern.search(options):
             options = f"-notify {options}" if options else "-notify"

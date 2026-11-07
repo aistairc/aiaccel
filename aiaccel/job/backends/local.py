@@ -19,7 +19,7 @@ class LocalBackend(ConfiguredBackend):
             if getattr(job, key, None) is not None:
                 logger.warning(f"Argument '{key}' is defined for compatibility and will not be used in aiaccel-job local.")
 
-        command = self.config[job.mode].job.format(command=shlex.join(job.command), job=job)
+        command = self._format_template(self.config[job.mode].job, job, command=shlex.join(job.command))
         if isinstance(job, (CPUArrayJob, GPUArrayJob)):
             if job.n_tasks < 1 or job.n_procs < 1:
                 raise ValueError("Array task and process counts must be positive")

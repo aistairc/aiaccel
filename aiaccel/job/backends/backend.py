@@ -4,6 +4,8 @@
 from abc import ABC, abstractmethod
 from dataclasses import replace
 from pathlib import Path
+from string import Formatter
+import warnings
 
 from omegaconf import DictConfig
 
@@ -45,3 +47,16 @@ class ConfiguredBackend(JobBackend):
         elif isinstance(job, MPIJob) and job.n_nodes is None:
             defaults["n_nodes"] = self.config["mpi"].n_nodes
         return replace(job, **defaults)
+
+    def _format_template(self, template: str, job: Job, **kwargs: object) -> str:
+        """Format a backend template, retaining deprecated {job.*} compatibility."""
+        if any(
+            field is not None and (field == "job" or field.startswith(("job.", "job[")))
+            for _, field, _, _ in Formatter().parse(template)
+        ):
+            warnings.warn(
+                "{job.xxx} in job templates is deprecated; use {args.xxx} instead.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+        return template.format(args=job, job=job, **kwargs)

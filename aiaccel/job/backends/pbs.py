@@ -13,7 +13,7 @@ class PBSBackend(SchedulerBackend):
     def _submit_command(self) -> str:
         job = self._job
         name = self._format_job_name(self.config.get("job_name", job.log_filename.with_suffix("")))
-        return f"{self.config.qsub.format(job=job, job_name=name)} {self.config[job.mode].qsub_args.format(job=job)}"
+        return f"{self._format_template(self.config.qsub, job, job_name=name)} {self._format_template(self.config[job.mode].qsub_args, job)}"
 
     def _render_script(self, command: str, log_filename: str, status_filename: Path) -> str:
         return f"""\
