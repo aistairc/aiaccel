@@ -27,8 +27,10 @@ class JobBackend(ABC):
     @classmethod
     def main(cls) -> None:
         setup_omegaconf()
+
         backend = cls(cls._load_config())
         backend._parse_arguments()
+
         backend.run()
 
     @classmethod
@@ -36,19 +38,25 @@ class JobBackend(ABC):
         parser = ArgumentParser(add_help=False)
         parser.add_argument("--print_config", action="store_true")
         parser.add_argument("--config", type=Path)
+
         args, _ = parser.parse_known_args()
+
         path = args.config or os.environ.get("AIACCEL_JOB_CONFIG")
         if path is None:
             path = Path(str(resources.files("aiaccel.job.apps.config") / cls.config_name))
+
         config = cast(DictConfig, prepare_config(Path(path)))
+
         if args.print_config:
             print_config(config)
+
         return config
 
     def _prepare_argument_parser(self) -> ArgumentParser:
         parser = ArgumentParser()
         parser.add_argument("--print_config", action="store_true")
         parser.add_argument("--config", type=Path)
+
         sub_parsers = parser.add_subparsers(dest="mode", required=True)
 
         common = ArgumentParser(add_help=False)
@@ -60,6 +68,7 @@ class JobBackend(ABC):
             sub_parser = sub_parsers.add_parser(
                 mode, parents=[common], formatter_class=ArgumentDefaultsHelpFormatter
             )
+
             array = self.config[f"{mode}-array"]
             sub_parser.add_argument("--n_tasks", type=int)
             sub_parser.add_argument(
@@ -78,6 +87,7 @@ class JobBackend(ABC):
 
     def _parse_arguments(self) -> None:
         self.args = self._prepare_argument_parser().parse_args()
+
         self.mode = self.args.mode
         if self.mode in ("cpu", "gpu") and self.args.n_tasks is not None:
             self.mode += "-array"
@@ -87,8 +97,10 @@ class JobBackend(ABC):
 
     def _write_job_script(self, script: str) -> Path:
         self.args.log_filename.parent.mkdir(exist_ok=True, parents=True)
+
         script_filename = self.args.log_filename.with_suffix(".sh")
         script_filename.write_text(script)
+
         return script_filename
 
     @abstractmethod

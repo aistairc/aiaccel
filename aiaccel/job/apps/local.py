@@ -20,10 +20,13 @@ class LocalBackend(JobBackend):
                 logger.warning(f"Argument '{key}' is defined for compatibility and will not be used in aiaccel-job local.")
 
         command = self._prepare_command()
+
         if self.mode in ("cpu-array", "gpu-array"):
             if self.args.n_tasks < 1 or self.args.n_procs < 1:
                 raise ValueError("Array task and process counts must be positive")
+
             n_tasks_per_proc = ceil(self.args.n_tasks / self.args.n_procs)
+
             command = f"""\
 for LOCAL_PROC_INDEX in {{1..{self.args.n_procs}}}; do
     TASK_INDEX=$(( 1 + {n_tasks_per_proc} * (LOCAL_PROC_INDEX - 1) ))
@@ -59,7 +62,9 @@ trap 'kill 0' INT
 
 {command}
 """
+
         filename = self._write_job_script(script)
+
         subprocess.run(f"bash {shlex.quote(str(filename))}", shell=True, check=True)
 
 

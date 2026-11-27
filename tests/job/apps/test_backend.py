@@ -20,12 +20,15 @@ def test_parser_defaults(capsys: pytest.CaptureFixture[str]) -> None:
             "mpi": {"n_nodes": 2},
         }
     )
+
     backend = LocalBackend(config)
     parser = backend._prepare_argument_parser()
     args = parser.parse_args(["gpu", "--n_tasks", "20", "test.log", "echo"])
+
     assert args.walltime == "2:0:0"
     assert args.n_tasks_per_proc == 16
     assert args.n_procs == 4
+
     with pytest.raises(SystemExit) as exc_info:
         parser.parse_args(["gpu", "--help"])
     assert exc_info.value.code == 0
@@ -49,9 +52,11 @@ def test_modes(monkeypatch: pytest.MonkeyPatch, mode: str, extra: list[str], exp
             "mpi": {"n_nodes": None},
         }
     )
+
     monkeypatch.setattr(sys, "argv", ["local", mode, *extra, "test.log", "echo"])
     backend = LocalBackend(config)
     backend._parse_arguments()
+
     assert backend.mode == expected
 
 
@@ -66,17 +71,21 @@ def test_local_backend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
             "mpi": {"n_nodes": None},
         }
     )
+
     backend = LocalBackend(config)
+
     log = tmp_path / "single.log"
     monkeypatch.setattr(sys, "argv", ["local", "cpu", str(log), "echo", "hello"])
     backend._parse_arguments()
     backend.run()
+
     assert "hello" in log.read_text()
 
     log = tmp_path / "array.log"
     monkeypatch.setattr(sys, "argv", ["local", "cpu", "--n_tasks", "2", str(log), "echo", "hello"])
     backend._parse_arguments()
     backend.run()
+
     assert (tmp_path / "array.1.log").exists()
     assert (tmp_path / "array.2.log").exists()
 
@@ -84,9 +93,11 @@ def test_local_backend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 def test_status_files(tmp_path: Path) -> None:
     status = tmp_path / "test.out"
     backend = PBSBackend(OmegaConf.create({"use_scandir": False}))
+
     status.write_text("0")
     backend._wait_for_status_files([status])
     assert not status.exists()
+
     status.write_text("3")
     with pytest.raises(RuntimeError, match="Job failed with 3"):
         backend._wait_for_status_files([status])

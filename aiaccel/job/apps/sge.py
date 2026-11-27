@@ -14,11 +14,14 @@ class SGEBackend(SchedulerBackend):
 
     def _submit_command(self) -> str:
         name = self._format_job_name(self.config.get("job_name", self.args.log_filename.with_suffix("")))
+
         qsub = self.config.qsub.format(args=self.args, job_name=name)
         options = self.config[self.mode].qsub_args.format(args=self.args)
+
         notify_pattern = re.compile(r"(?<!\S)-notify(?=\s|$)")
         if not notify_pattern.search(qsub) and not notify_pattern.search(options):
             options = f"-notify {options}" if options else "-notify"
+
         return f"{qsub} {options}"
 
     def _render_script(self, command: str, log_filename: str, status_filename: Path) -> str:

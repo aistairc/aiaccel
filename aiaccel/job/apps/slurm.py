@@ -14,12 +14,15 @@ class SlurmBackend(SchedulerBackend):
     def _submit_command(self) -> str:
         sbatch = self.config.sbatch.format(args=self.args)
         options = self.config[self.mode].sbatch_args.format(args=self.args)
+
         return f"{sbatch} {options}"
 
     def _prepare_command(self) -> str:
         command = super()._prepare_command()
+
         if self.mode not in ("cpu-array", "gpu-array"):
             command = f'{command} &\nwait "$!"\n'
+
         return command
 
     def _render_script(self, command: str, log_filename: str, status_filename: Path) -> str:
