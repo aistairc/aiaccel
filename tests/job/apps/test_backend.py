@@ -1,0 +1,92 @@
+# Copyright (C) 2025 National Institute of Advanced Industrial Science and Technology (AIST)
+# SPDX-License-Identifier: MIT
+
+import sys
+from pathlib import Path
+
+import pytest
+from omegaconf import OmegaConf
+
+from aiaccel.job.apps.local import LocalBackend
+from aiaccel.job.apps.pbs import PBSBackend
+
+
+def test_parser_defaults(capsys: pytest.CaptureFixture[str]) -> None:
+    config = OmegaConf.create(
+        {
+            "walltime": "2:0:0",
+            "cpu-array": {"n_tasks_per_proc": 12, "n_procs": 3},
+            "gpu-array": {"n_tasks_per_proc": 16, "n_procs": 4},
+            "mpi": {"n_nodes": 2},
+        }
+    )
+    backend = LocalBackend(config)
+    parser = backend._prepare_argument_parser()
+    args = parser.parse_args(["gpu", "--n_tasks", "20", "test.log", "echo"])
+    assert args.walltime == "2:0:0"
+    assert args.n_tasks_per_proc == 16
+    assert args.n_procs == 4
+    with pytest.raises(SystemExit) as exc_info:
+        parser.parse_args(["gpu", "--help"])
+    assert exc_info.value.code == 0
+    assert "default: 16" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("mode", "extra", "expected"), [
+    ("cpu", [], "cpu"),
+    ("gpu", [], "gpu"),
+    ("cpu", ["--n_tasks", "2"], "cpu-array"),
+    ("gpu", ["--n_tasks", "2"], "gpu-array"),
+    ("mpi", ["--n_procs", "2"], "mpi"),
+    ("train", ["--n_gpus", "2"], "train"),
+])
+def test_modes(monkeypatch: pytest.MonkeyPatch, mode: str, extra: list[str], expected: str) -> None:
+    config = OmegaConf.create(
+        {
+            "walltime": None,
+            "cpu-array": {"n_tasks_per_proc": None, "n_procs": 2},
+            "gpu-array": {"n_tasks_per_proc": None, "n_procs": 2},
+            "mpi": {"n_nodes": None},
+        }
+    )
+    monkeypatch.setattr(sys, "argv", ["local", mode, *extra, "test.log", "echo"])
+    backend = LocalBackend(config)
+    backend._parse_arguments()
+    assert backend.mode == expected
+
+
+def test_local_backend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config = OmegaConf.create(
+        {
+            "walltime": None,
+            "script_prologue": "",
+            "cpu": {"job": "{command}"},
+            "cpu-array": {"job": "{command}", "n_tasks_per_proc": None, "n_procs": 2},
+            "gpu-array": {"n_tasks_per_proc": None, "n_procs": 2},
+            "mpi": {"n_nodes": None},
+        }
+    )
+    backend = LocalBackend(config)
+    log = tmp_path / "single.log"
+    monkeypatch.setattr(sys, "argv", ["local", "cpu", str(log), "echo", "hello"])
+    backend._parse_arguments()
+    backend.run()
+    assert "hello" in log.read_text()
+
+    log = tmp_path / "array.log"
+    monkeypatch.setattr(sys, "argv", ["local", "cpu", "--n_tasks", "2", str(log), "echo", "hello"])
+    backend._parse_arguments()
+    backend.run()
+    assert (tmp_path / "array.1.log").exists()
+    assert (tmp_path / "array.2.log").exists()
+
+
+def test_status_files(tmp_path: Path) -> None:
+    status = tmp_path / "test.out"
+    backend = PBSBackend(OmegaConf.create({"use_scandir": False}))
+    status.write_text("0")
+    backend._wait_for_status_files([status])
+    assert not status.exists()
+    status.write_text("3")
+    with pytest.raises(RuntimeError, match="Job failed with 3"):
+        backend._wait_for_status_files([status])

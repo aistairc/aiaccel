@@ -8,11 +8,10 @@ import shlex
 import subprocess
 import time
 
-from aiaccel.job.backends.backend import ConfiguredBackend
-from aiaccel.job.job import CPUArrayJob, GPUArrayJob, Job
+from aiaccel.job.apps._utils.backend import JobBackend
 
 
-class SchedulerBackend(ConfiguredBackend):
+class SchedulerBackend(JobBackend):
     """Shared synchronous workflow for script-based batch schedulers."""
 
     array_index_var: str
@@ -27,21 +26,20 @@ class SchedulerBackend(ConfiguredBackend):
         """Render backend-specific scheduler directives and shell prologue."""
 
     def _prepare_command(self) -> str:
-        job = self._job
-        command = self._format_template(self.config[job.mode].job, job, command=shlex.join(job.command))
-        if isinstance(job, (CPUArrayJob, GPUArrayJob)):
-            prefix = shlex.quote(str(job.log_filename.with_suffix("")))
+        command = super()._prepare_command()
+        if self.mode in ("cpu-array", "gpu-array"):
+            prefix = shlex.quote(str(self.args.log_filename.with_suffix("").absolute()))
             index = self.array_index_var
             return f"""\
-for LOCAL_PROC_INDEX in {{1..{job.n_procs}}}; do
-    TASK_INDEX=$(( {index} + {job.n_tasks_per_proc} * (LOCAL_PROC_INDEX - 1) ))
+for LOCAL_PROC_INDEX in {{1..{self.args.n_procs}}}; do
+    TASK_INDEX=$(( {index} + {self.args.n_tasks_per_proc} * (LOCAL_PROC_INDEX - 1) ))
 
-    if [[ $TASK_INDEX -gt {job.n_tasks} ]]; then
+    if [[ $TASK_INDEX -gt {self.args.n_tasks} ]]; then
         break
     fi
 
     TASK_INDEX=$TASK_INDEX \\
-    TASK_STEPSIZE={job.n_tasks_per_proc} \\
+    TASK_STEPSIZE={self.args.n_tasks_per_proc} \\
         {command} > {prefix}.${{{index}}}-${{LOCAL_PROC_INDEX}}.log 2>&1 &
 
     pids[$LOCAL_PROC_INDEX]=$!
@@ -54,20 +52,19 @@ done
         return command
 
     def _status_paths(self) -> tuple[Path, list[Path], str]:
-        job = self._job
-        if isinstance(job, (CPUArrayJob, GPUArrayJob)):
-            if job.n_tasks < 1 or job.n_tasks_per_proc < 1 or job.n_procs < 1:
+        if self.mode in ("cpu-array", "gpu-array"):
+            if self.args.n_tasks < 1 or self.args.n_tasks_per_proc < 1 or self.args.n_procs < 1:
                 raise ValueError("Array task and process counts must be positive")
-            status = job.log_filename.with_suffix(f".${{{self.array_index_var}}}.out")
+            status = self.args.log_filename.with_suffix(f".${{{self.array_index_var}}}.out").absolute()
             statuses = [
-                job.log_filename.with_suffix(f".{idx + 1}.out")
-                for idx in range(0, job.n_tasks, job.n_tasks_per_proc * job.n_procs)
+                self.args.log_filename.with_suffix(f".{idx + 1}.out").absolute()
+                for idx in range(0, self.args.n_tasks, self.args.n_tasks_per_proc * self.args.n_procs)
             ]
-            log = shlex.quote(str(job.log_filename.with_suffix(self.array_log_suffix)))
+            log = shlex.quote(str(self.args.log_filename.with_suffix(self.array_log_suffix).absolute()))
         else:
-            status = job.log_filename.with_suffix(".out")
+            status = self.args.log_filename.with_suffix(".out").absolute()
             statuses = [status]
-            log = shlex.quote(str(job.log_filename))
+            log = shlex.quote(str(self.args.log_filename.absolute()))
         return status, statuses, log
 
     def _wait_for_status_files(self, status_filenames: list[Path]) -> None:
@@ -85,13 +82,13 @@ done
         name = str(name).replace("/", "_").replace(" ", "_")
         return f"_{name}" if name[:1].isdigit() else name
 
-    def run(self, job: Job) -> None:
-        self._job = self._resolve_job(job)
-        job = self._job
+    def run(self) -> None:
         status, statuses, log = self._status_paths()
         command = self._prepare_command()
         script = self._render_script(command, log, status)
-        script_filename = self._write_job_script(job, script, statuses)
+        script_filename = self._write_job_script(script)
+        for status_filename in statuses:
+            status_filename.unlink(missing_ok=True)
         subprocess.run(
             f"{self._submit_command()} {shlex.quote(str(script_filename))}",
             shell=True,
