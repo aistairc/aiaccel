@@ -24,11 +24,9 @@ class JobBackend(ABC):
     def _create_argument_parser(self) -> ArgumentParser:
         """Create the CLI parser with backend-specific defaults."""
 
-    def _add_global_arguments(self, parser: ArgumentParser) -> None:
-        """Add backend-specific global arguments."""
-
     def _prepare_argument_parser(
         self,
+        parser: ArgumentParser,
         *,
         walltime: str | None,
         cpu_n_tasks_per_proc: int | None,
@@ -36,10 +34,7 @@ class JobBackend(ABC):
         gpu_n_tasks_per_proc: int | None,
         gpu_n_procs: int | None,
         mpi_n_nodes: int | None,
-    ) -> ArgumentParser:
-        parser = ArgumentParser()
-        self._add_global_arguments(parser)
-
+    ) -> None:
         sub_parsers = parser.add_subparsers(dest="mode", required=True)
 
         common = ArgumentParser(add_help=False)
@@ -63,8 +58,6 @@ class JobBackend(ABC):
 
         sub_parser = sub_parsers.add_parser("train", parents=[common], formatter_class=ArgumentDefaultsHelpFormatter)
         sub_parser.add_argument("--n_gpus", type=int)
-
-        return parser
 
     def _parse_arguments(self) -> None:
         self.args = self._create_argument_parser().parse_args()

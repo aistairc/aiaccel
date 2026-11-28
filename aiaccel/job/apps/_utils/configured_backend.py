@@ -49,12 +49,13 @@ class ConfiguredBackend(JobBackend):
 
         return config
 
-    def _add_global_arguments(self, parser: ArgumentParser) -> None:
+    def _create_argument_parser(self) -> ArgumentParser:
+        parser = ArgumentParser()
         parser.add_argument("--print_config", action="store_true")
         parser.add_argument("--config", type=Path)
 
-    def _create_argument_parser(self) -> ArgumentParser:
-        return self._prepare_argument_parser(
+        self._prepare_argument_parser(
+            parser,
             walltime=self.config.walltime,
             cpu_n_tasks_per_proc=self.config["cpu-array"].n_tasks_per_proc,
             cpu_n_procs=self.config["cpu-array"].n_procs,
@@ -62,6 +63,8 @@ class ConfiguredBackend(JobBackend):
             gpu_n_procs=self.config["gpu-array"].n_procs,
             mpi_n_nodes=self.config["mpi"].n_nodes,
         )
+
+        return parser
 
     def _format_command(self) -> str:
         return self.config[self.mode].job.format(command=super()._format_command(), args=self.args)

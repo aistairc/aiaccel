@@ -143,7 +143,10 @@ def test_prepare_command(
 def test_backend_without_config(monkeypatch: pytest.MonkeyPatch) -> None:
     class Backend(JobBackend):
         def _create_argument_parser(self) -> ArgumentParser:
-            return self._prepare_argument_parser(
+            parser = ArgumentParser()
+
+            self._prepare_argument_parser(
+                parser,
                 walltime=None,
                 cpu_n_tasks_per_proc=None,
                 cpu_n_procs=None,
@@ -151,6 +154,8 @@ def test_backend_without_config(monkeypatch: pytest.MonkeyPatch) -> None:
                 gpu_n_procs=None,
                 mpi_n_nodes=None,
             )
+
+            return parser
 
         def _prepare_single_command(self, command: str) -> str:
             return f"single {command}"
