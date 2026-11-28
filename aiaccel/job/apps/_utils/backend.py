@@ -65,20 +65,22 @@ class JobBackend(ABC):
         common.add_argument("command", nargs="+")
 
         sub_parser = sub_parsers.add_parser("cpu", parents=[common], formatter_class=ArgumentDefaultsHelpFormatter)
-        array = self.config["cpu-array"]
         sub_parser.add_argument("--n_tasks", type=int)
         sub_parser.add_argument(
-            "--n_tasks_per_proc", type=int, default=array.n_tasks_per_proc, help="Tasks per process"
+            "--n_tasks_per_proc", type=int, default=self.config["cpu-array"].n_tasks_per_proc, help="Tasks per process"
         )
-        sub_parser.add_argument("--n_procs", type=int, default=array.n_procs, help="Processes per job")
+        sub_parser.add_argument(
+            "--n_procs", type=int, default=self.config["cpu-array"].n_procs, help="Processes per job"
+        )
 
         sub_parser = sub_parsers.add_parser("gpu", parents=[common], formatter_class=ArgumentDefaultsHelpFormatter)
-        array = self.config["gpu-array"]
         sub_parser.add_argument("--n_tasks", type=int)
         sub_parser.add_argument(
-            "--n_tasks_per_proc", type=int, default=array.n_tasks_per_proc, help="Tasks per process"
+            "--n_tasks_per_proc", type=int, default=self.config["gpu-array"].n_tasks_per_proc, help="Tasks per process"
         )
-        sub_parser.add_argument("--n_procs", type=int, default=array.n_procs, help="Processes per job")
+        sub_parser.add_argument(
+            "--n_procs", type=int, default=self.config["gpu-array"].n_procs, help="Processes per job"
+        )
 
         sub_parser = sub_parsers.add_parser("mpi", parents=[common], formatter_class=ArgumentDefaultsHelpFormatter)
         sub_parser.add_argument("--n_procs", type=int, required=True)
