@@ -14,7 +14,7 @@ from aiaccel.job.apps.pbs import PBSBackend
 from aiaccel.job.apps.slurm import SlurmBackend
 
 
-def test_parser_defaults(capsys: pytest.CaptureFixture[str]) -> None:
+def test_parser_defaults(capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     config = OmegaConf.create(
         {
             "walltime": "2:0:0",
@@ -24,7 +24,11 @@ def test_parser_defaults(capsys: pytest.CaptureFixture[str]) -> None:
         }
     )
 
-    backend = LocalBackend(config)
+    config_path = tmp_path / "config.yaml"
+    OmegaConf.save(config, config_path)
+    monkeypatch.setattr(sys, "argv", ["local", "--config", str(config_path), "gpu", "--help"])
+
+    backend = LocalBackend()
     parser = backend._create_argument_parser()
     args = parser.parse_args(["gpu", "--n_tasks", "20", "test.log", "echo"])
 
@@ -48,7 +52,7 @@ def test_parser_defaults(capsys: pytest.CaptureFixture[str]) -> None:
     ("mpi", ["--n_procs", "2"], "mpi"),
     ("train", ["--n_gpus", "2"], "train"),
 ])
-def test_modes(monkeypatch: pytest.MonkeyPatch, mode: str, extra: list[str], expected: str) -> None:
+def test_modes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str, extra: list[str], expected: str) -> None:
     config = OmegaConf.create(
         {
             "walltime": None,
@@ -58,8 +62,11 @@ def test_modes(monkeypatch: pytest.MonkeyPatch, mode: str, extra: list[str], exp
         }
     )
 
-    monkeypatch.setattr(sys, "argv", ["local", mode, *extra, "test.log", "echo"])
-    backend = LocalBackend(config)
+    config_path = tmp_path / "config.yaml"
+    OmegaConf.save(config, config_path)
+
+    monkeypatch.setattr(sys, "argv", ["local", "--config", str(config_path), mode, *extra, "test.log", "echo"])
+    backend = LocalBackend()
     backend._parse_arguments()
 
     assert backend.args.mode == expected
@@ -77,17 +84,21 @@ def test_local_backend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         }
     )
 
-    backend = LocalBackend(config)
+    config_path = tmp_path / "config.yaml"
+    OmegaConf.save(config, config_path)
+    backend = LocalBackend()
 
     log = tmp_path / "single.log"
-    monkeypatch.setattr(sys, "argv", ["local", "cpu", str(log), "echo", "hello"])
+    monkeypatch.setattr(sys, "argv", ["local", "--config", str(config_path), "cpu", str(log), "echo", "hello"])
     backend._parse_arguments()
     backend.run()
 
     assert "hello" in log.read_text()
 
     log = tmp_path / "array.log"
-    monkeypatch.setattr(sys, "argv", ["local", "cpu", "--n_tasks", "2", str(log), "echo", "hello"])
+    monkeypatch.setattr(
+        sys, "argv", ["local", "--config", str(config_path), "cpu", "--n_tasks", "2", str(log), "echo", "hello"]
+    )
     backend._parse_arguments()
     backend.run()
 
@@ -97,7 +108,8 @@ def test_local_backend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_status_files(tmp_path: Path) -> None:
     status = tmp_path / "test.out"
-    backend = PBSBackend(OmegaConf.create({"use_scandir": False}))
+    backend = PBSBackend()
+    backend.config = OmegaConf.create({"use_scandir": False})
 
     status.write_text("0")
     backend._wait_for_status_files([status])
@@ -111,7 +123,7 @@ def test_status_files(tmp_path: Path) -> None:
 @pytest.mark.parametrize("backend_cls", [LocalBackend, PBSBackend, SlurmBackend])
 @pytest.mark.parametrize("array", [False, True])
 def test_prepare_command(
-    monkeypatch: pytest.MonkeyPatch, backend_cls: type[LocalBackend | PBSBackend | SlurmBackend], array: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backend_cls: type[JobBackend], array: bool
 ) -> None:
     config = OmegaConf.create(
         {
@@ -122,9 +134,14 @@ def test_prepare_command(
             "mpi": {"n_nodes": None},
         }
     )
+    config_path = tmp_path / "config.yaml"
+    OmegaConf.save(config, config_path)
+
     extra = ["--n_tasks", "4"] if array else []
-    monkeypatch.setattr(sys, "argv", ["job", "cpu", *extra, "test.log", "echo", "hello world"])
-    backend = backend_cls(config)
+    monkeypatch.setattr(
+        sys, "argv", ["job", "--config", str(config_path), "cpu", *extra, "test.log", "echo", "hello world"]
+    )
+    backend = backend_cls()
     backend._parse_arguments()
 
     command = backend._prepare_command()

@@ -9,7 +9,7 @@ from typing import ClassVar, cast
 
 from omegaconf import DictConfig
 
-from aiaccel.config import prepare_config, print_config, setup_omegaconf
+from aiaccel.config import prepare_config, print_config
 from aiaccel.job.apps._utils.backend import JobBackend
 
 
@@ -18,42 +18,26 @@ class ConfiguredBackend(JobBackend):
 
     config_name: ClassVar[str]
 
-    def __init__(self, config: DictConfig) -> None:
-        self.config = config
-
-    @classmethod
-    def main(cls) -> None:
-        setup_omegaconf()
-
-        backend = cls(cls._load_config())
-        backend._parse_arguments()
-
-        backend.run()
-
-    @classmethod
-    def _load_config(cls) -> DictConfig:
+    def _create_argument_parser(self) -> ArgumentParser:
+        # Parse configuration-related arguments before adding job-specific arguments.
         parser = ArgumentParser(add_help=False)
         parser.add_argument("--print_config", action="store_true")
         parser.add_argument("--config", type=Path)
 
         args, _ = parser.parse_known_args()
 
+        # Load the configuration to determine the default values of job arguments.
         path = args.config or os.environ.get("AIACCEL_JOB_CONFIG")
         if path is None:
-            path = Path(str(resources.files("aiaccel.job.apps.config") / cls.config_name))
+            path = Path(str(resources.files("aiaccel.job.apps.config") / self.config_name))
 
-        config = cast(DictConfig, prepare_config(Path(path)))
+        self.config = cast(DictConfig, prepare_config(Path(path)))
 
         if args.print_config:
-            print_config(config)
+            print_config(self.config)
 
-        return config
-
-    def _create_argument_parser(self) -> ArgumentParser:
-        parser = ArgumentParser()
-        parser.add_argument("--print_config", action="store_true")
-        parser.add_argument("--config", type=Path)
-
+        # Complete the parser with configuration-dependent defaults and help.
+        parser.add_argument("-h", "--help", action="help", help="show this help message and exit")
         self._prepare_argument_parser(
             parser,
             walltime=self.config.walltime,
