@@ -17,13 +17,8 @@ class SlurmBackend(SchedulerBackend):
 
         return f"{sbatch} {options}"
 
-    def _prepare_command(self) -> str:
-        command = super()._prepare_command()
-
-        if self.mode not in ("cpu-array", "gpu-array"):
-            command = f'{command} &\nwait "$!"\n'
-
-        return command
+    def _prepare_single_command(self, command: str) -> str:
+        return f'{command} &\nwait "$!"\n'
 
     def _render_script(self, command: str, log_filename: str, status_filename: Path) -> str:
         return f"""\

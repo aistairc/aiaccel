@@ -9,6 +9,7 @@ from omegaconf import OmegaConf
 
 from aiaccel.job.apps.local import LocalBackend
 from aiaccel.job.apps.pbs import PBSBackend
+from aiaccel.job.apps.slurm import SlurmBackend
 
 
 def test_parser_defaults(capsys: pytest.CaptureFixture[str]) -> None:
@@ -58,6 +59,7 @@ def test_modes(monkeypatch: pytest.MonkeyPatch, mode: str, extra: list[str], exp
     backend._parse_arguments()
 
     assert backend.mode == expected
+    assert backend.is_array == expected.endswith("-array")
 
 
 def test_local_backend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -101,3 +103,36 @@ def test_status_files(tmp_path: Path) -> None:
     status.write_text("3")
     with pytest.raises(RuntimeError, match="Job failed with 3"):
         backend._wait_for_status_files([status])
+
+
+@pytest.mark.parametrize("backend_cls", [LocalBackend, PBSBackend, SlurmBackend])
+@pytest.mark.parametrize("array", [False, True])
+def test_prepare_command(
+    monkeypatch: pytest.MonkeyPatch, backend_cls: type[LocalBackend | PBSBackend | SlurmBackend], array: bool
+) -> None:
+    config = OmegaConf.create(
+        {
+            "walltime": None,
+            "cpu": {"job": "exec {command}"},
+            "cpu-array": {"job": "exec {command}", "n_tasks_per_proc": 2, "n_procs": 2},
+            "gpu-array": {"n_tasks_per_proc": 2, "n_procs": 2},
+            "mpi": {"n_nodes": None},
+        }
+    )
+    extra = ["--n_tasks", "4"] if array else []
+    monkeypatch.setattr(sys, "argv", ["job", "cpu", *extra, "test.log", "echo", "hello world"])
+    backend = backend_cls(config)
+    backend._parse_arguments()
+
+    command = backend._prepare_command()
+
+    assert "exec echo 'hello world'" in command
+    if array:
+        assert "for LOCAL_PROC_INDEX in {1..2}" in command
+        assert "TASK_STEPSIZE=2" in command
+    elif backend_cls is LocalBackend:
+        assert command == "exec echo 'hello world' 2>&1 | tee test.log"
+    elif backend_cls is SlurmBackend:
+        assert command == "exec echo 'hello world' &\nwait \"$!\"\n"
+    else:
+        assert command == "exec echo 'hello world'"

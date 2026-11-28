@@ -92,8 +92,24 @@ class JobBackend(ABC):
         if self.mode in ("cpu", "gpu") and self.args.n_tasks is not None:
             self.mode += "-array"
 
+    @property
+    def is_array(self) -> bool:
+        return self.mode in ("cpu-array", "gpu-array")
+
     def _prepare_command(self) -> str:
-        return self.config[self.mode].job.format(command=shlex.join(self.args.command), args=self.args)
+        command = self.config[self.mode].job.format(command=shlex.join(self.args.command), args=self.args)
+
+        if self.is_array:
+            return self._prepare_array_command(command)
+
+        return self._prepare_single_command(command)
+
+    def _prepare_single_command(self, command: str) -> str:
+        return command
+
+    @abstractmethod
+    def _prepare_array_command(self, command: str) -> str:
+        """Prepare the command for an array job."""
 
     def _write_job_script(self, script: str) -> Path:
         self.args.log_filename.parent.mkdir(exist_ok=True, parents=True)

@@ -25,14 +25,11 @@ class SchedulerBackend(JobBackend):
     def _render_script(self, command: str, log_filename: str, status_filename: Path) -> str:
         """Render backend-specific scheduler directives and shell prologue."""
 
-    def _prepare_command(self) -> str:
-        command = super()._prepare_command()
+    def _prepare_array_command(self, command: str) -> str:
+        prefix = shlex.quote(str(self.args.log_filename.with_suffix("").absolute()))
+        index = self.array_index_var
 
-        if self.mode in ("cpu-array", "gpu-array"):
-            prefix = shlex.quote(str(self.args.log_filename.with_suffix("").absolute()))
-            index = self.array_index_var
-
-            return f"""\
+        return f"""\
 for LOCAL_PROC_INDEX in {{1..{self.args.n_procs}}}; do
     TASK_INDEX=$(( {index} + {self.args.n_tasks_per_proc} * (LOCAL_PROC_INDEX - 1) ))
 
@@ -52,10 +49,8 @@ for i in "${{!pids[@]}}"; do
 done
 """
 
-        return command
-
     def _status_paths(self) -> tuple[Path, list[Path], str]:
-        if self.mode in ("cpu-array", "gpu-array"):
+        if self.is_array:
             if self.args.n_tasks < 1 or self.args.n_tasks_per_proc < 1 or self.args.n_procs < 1:
                 raise ValueError("Array task and process counts must be positive")
 

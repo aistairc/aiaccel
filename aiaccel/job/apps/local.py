@@ -14,16 +14,16 @@ logger = logging.getLogger(__name__)
 class LocalBackend(JobBackend):
     config_name = "local.yaml"
 
-    def _prepare_command(self) -> str:
-        command = super()._prepare_command()
+    def _prepare_single_command(self, command: str) -> str:
+        return f"{command} 2>&1 | tee {self.args.log_filename}"
 
-        if self.mode in ("cpu-array", "gpu-array"):
-            if self.args.n_tasks < 1 or self.args.n_procs < 1:
-                raise ValueError("Array task and process counts must be positive")
+    def _prepare_array_command(self, command: str) -> str:
+        if self.args.n_tasks < 1 or self.args.n_procs < 1:
+            raise ValueError("Array task and process counts must be positive")
 
-            n_tasks_per_proc = ceil(self.args.n_tasks / self.args.n_procs)
+        n_tasks_per_proc = ceil(self.args.n_tasks / self.args.n_procs)
 
-            command = f"""\
+        return f"""\
 for LOCAL_PROC_INDEX in {{1..{self.args.n_procs}}}; do
     TASK_INDEX=$(( 1 + {n_tasks_per_proc} * (LOCAL_PROC_INDEX - 1) ))
 
@@ -42,10 +42,6 @@ for i in "${{!pids[@]}}"; do
     wait ${{pids[$i]}}
 done
 """
-        else:
-            command = f"{command} 2>&1 | tee {self.args.log_filename}"
-
-        return command
 
     def _render_script(self, command: str) -> str:
         return f"""\
