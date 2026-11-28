@@ -6,12 +6,12 @@ from math import ceil
 import shlex
 import subprocess
 
-from aiaccel.job.apps._utils.backend import JobBackend
+from aiaccel.job.apps._utils.configured_backend import ConfiguredBackend
 
 logger = logging.getLogger(__name__)
 
 
-class LocalBackend(JobBackend):
+class LocalBackend(ConfiguredBackend):
     config_name = "local.yaml"
 
     def _prepare_single_command(self, command: str) -> str:

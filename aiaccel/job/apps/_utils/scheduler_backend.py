@@ -8,10 +8,10 @@ import shlex
 import subprocess
 import time
 
-from aiaccel.job.apps._utils.backend import JobBackend
+from aiaccel.job.apps._utils.configured_backend import ConfiguredBackend
 
 
-class SchedulerBackend(JobBackend):
+class SchedulerBackend(ConfiguredBackend):
     """Shared synchronous workflow for script-based batch schedulers."""
 
     array_index_var: str
@@ -24,6 +24,9 @@ class SchedulerBackend(JobBackend):
     @abstractmethod
     def _render_script(self, command: str, log_filename: str, status_filename: Path) -> str:
         """Render backend-specific scheduler directives and shell prologue."""
+
+    def _prepare_single_command(self, command: str) -> str:
+        return command
 
     def _prepare_array_command(self, command: str) -> str:
         prefix = shlex.quote(str(self.args.log_filename.with_suffix("").absolute()))
@@ -50,7 +53,7 @@ done
 """
 
     def _status_paths(self) -> tuple[Path, list[Path], str]:
-        if self.is_array:
+        if self.args.mode in ("cpu-array", "gpu-array"):
             if self.args.n_tasks < 1 or self.args.n_tasks_per_proc < 1 or self.args.n_procs < 1:
                 raise ValueError("Array task and process counts must be positive")
 
