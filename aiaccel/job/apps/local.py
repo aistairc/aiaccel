@@ -14,12 +14,8 @@ logger = logging.getLogger(__name__)
 class LocalBackend(JobBackend):
     config_name = "local.yaml"
 
-    def run(self) -> None:
-        for key in ("walltime", "n_nodes", "n_tasks_per_proc"):
-            if getattr(self.args, key, None) is not None:
-                logger.warning(f"Argument '{key}' is defined for compatibility and will not be used in aiaccel-job local.")
-
-        command = self._prepare_command()
+    def _prepare_command(self) -> str:
+        command = super()._prepare_command()
 
         if self.mode in ("cpu-array", "gpu-array"):
             if self.args.n_tasks < 1 or self.args.n_procs < 1:
@@ -49,7 +45,10 @@ done
         else:
             command = f"{command} 2>&1 | tee {self.args.log_filename}"
 
-        script = f"""\
+        return command
+
+    def _render_script(self, command: str) -> str:
+        return f"""\
 #! /bin/bash
 
 set -eE -o pipefail
@@ -63,6 +62,13 @@ trap 'kill 0' INT
 {command}
 """
 
+    def run(self) -> None:
+        for key in ("walltime", "n_nodes", "n_tasks_per_proc"):
+            if getattr(self.args, key, None) is not None:
+                logger.warning(f"Argument '{key}' is defined for compatibility and will not be used in aiaccel-job local.")
+
+        command = self._prepare_command()
+        script = self._render_script(command)
         filename = self._write_job_script(script)
 
         subprocess.run(f"bash {shlex.quote(str(filename))}", shell=True, check=True)
