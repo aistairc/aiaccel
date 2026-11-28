@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from omegaconf import OmegaConf
 
+from aiaccel.job.apps._utils.backend import JobBackend
 from aiaccel.job.apps.local import LocalBackend
 from aiaccel.job.apps.pbs import PBSBackend
 from aiaccel.job.apps.slurm import SlurmBackend
@@ -136,3 +137,26 @@ def test_prepare_command(
         assert command == "exec echo 'hello world' &\nwait \"$!\"\n"
     else:
         assert command == "exec echo 'hello world'"
+
+
+def test_backend_without_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Backend(JobBackend):
+        def _prepare_single_command(self, command: str) -> str:
+            return f"single {command}"
+
+        def _prepare_array_command(self, command: str) -> str:
+            return f"array {command}"
+
+        def run(self) -> None:
+            pass
+
+    backend = Backend()
+    monkeypatch.setattr(sys, "argv", ["job", "cpu", "test.log", "echo", "hello world"])
+    backend._parse_arguments()
+
+    assert backend._prepare_command() == "single echo 'hello world'"
+
+    monkeypatch.setattr(sys, "argv", ["job", "gpu", "--n_tasks", "2", "test.log", "echo", "hello world"])
+    backend._parse_arguments()
+
+    assert backend._prepare_command() == "array echo 'hello world'"
