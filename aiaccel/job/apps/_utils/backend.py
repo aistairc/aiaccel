@@ -74,14 +74,10 @@ class JobBackend(ABC):
     def _parse_arguments(self) -> None:
         self.args = self._create_argument_parser().parse_args()
 
-    @property
-    def is_array(self) -> bool:
-        return self.args.mode in ("cpu-array", "gpu-array")
-
     def _prepare_command(self) -> str:
         command = self._format_command()
 
-        if self.is_array:
+        if self.args.mode in ("cpu-array", "gpu-array"):
             return self._prepare_array_command(command)
         else:
             return self._prepare_single_command(command)

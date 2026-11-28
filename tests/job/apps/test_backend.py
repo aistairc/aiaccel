@@ -63,7 +63,6 @@ def test_modes(monkeypatch: pytest.MonkeyPatch, mode: str, extra: list[str], exp
     backend._parse_arguments()
 
     assert backend.args.mode == expected
-    assert backend.is_array == expected.endswith("-array")
 
 
 def test_local_backend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

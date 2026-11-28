@@ -53,7 +53,7 @@ done
 """
 
     def _status_paths(self) -> tuple[Path, list[Path], str]:
-        if self.is_array:
+        if self.args.mode in ("cpu-array", "gpu-array"):
             if self.args.n_tasks < 1 or self.args.n_tasks_per_proc < 1 or self.args.n_procs < 1:
                 raise ValueError("Array task and process counts must be positive")
 
