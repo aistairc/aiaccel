@@ -107,8 +107,8 @@ class JobBackend(ABC):
 
         if self.is_array:
             return self._prepare_array_command(command)
-
-        return self._prepare_single_command(command)
+        else:
+            return self._prepare_single_command(command)
 
     def _prepare_single_command(self, command: str) -> str:
         return command
