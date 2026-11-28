@@ -1,6 +1,7 @@
 # Copyright (C) 2025 National Institute of Advanced Industrial Science and Technology (AIST)
 # SPDX-License-Identifier: MIT
 
+from argparse import ArgumentParser
 import sys
 from pathlib import Path
 
@@ -24,7 +25,7 @@ def test_parser_defaults(capsys: pytest.CaptureFixture[str]) -> None:
     )
 
     backend = LocalBackend(config)
-    parser = backend._prepare_argument_parser()
+    parser = backend._create_argument_parser()
     args = parser.parse_args(["gpu", "--n_tasks", "20", "test.log", "echo"])
 
     assert args.walltime == "2:0:0"
@@ -141,6 +142,16 @@ def test_prepare_command(
 
 def test_backend_without_config(monkeypatch: pytest.MonkeyPatch) -> None:
     class Backend(JobBackend):
+        def _create_argument_parser(self) -> ArgumentParser:
+            return self._prepare_argument_parser(
+                walltime=None,
+                cpu_n_tasks_per_proc=None,
+                cpu_n_procs=None,
+                gpu_n_tasks_per_proc=None,
+                gpu_n_procs=None,
+                mpi_n_nodes=None,
+            )
+
         def _prepare_single_command(self, command: str) -> str:
             return f"single {command}"
 

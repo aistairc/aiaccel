@@ -2,11 +2,10 @@
 # SPDX-License-Identifier: MIT
 
 from argparse import ArgumentParser
-from collections.abc import Mapping
 from importlib import resources
 import os
 from pathlib import Path
-from typing import Any, ClassVar, cast
+from typing import ClassVar, cast
 
 from omegaconf import DictConfig
 
@@ -54,15 +53,15 @@ class ConfiguredBackend(JobBackend):
         parser.add_argument("--print_config", action="store_true")
         parser.add_argument("--config", type=Path)
 
-    def _argument_defaults(self) -> Mapping[str, Any]:
-        return {
-            "walltime": self.config.walltime,
-            "cpu_n_tasks_per_proc": self.config["cpu-array"].n_tasks_per_proc,
-            "cpu_n_procs": self.config["cpu-array"].n_procs,
-            "gpu_n_tasks_per_proc": self.config["gpu-array"].n_tasks_per_proc,
-            "gpu_n_procs": self.config["gpu-array"].n_procs,
-            "n_nodes": self.config["mpi"].n_nodes,
-        }
+    def _create_argument_parser(self) -> ArgumentParser:
+        return self._prepare_argument_parser(
+            walltime=self.config.walltime,
+            cpu_n_tasks_per_proc=self.config["cpu-array"].n_tasks_per_proc,
+            cpu_n_procs=self.config["cpu-array"].n_procs,
+            gpu_n_tasks_per_proc=self.config["gpu-array"].n_tasks_per_proc,
+            gpu_n_procs=self.config["gpu-array"].n_procs,
+            mpi_n_nodes=self.config["mpi"].n_nodes,
+        )
 
     def _format_command(self) -> str:
         return self.config[self.mode].job.format(command=super()._format_command(), args=self.args)
