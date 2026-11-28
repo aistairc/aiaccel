@@ -2,16 +2,28 @@
 # SPDX-License-Identifier: MIT
 
 from abc import ABC, abstractmethod
-from argparse import ArgumentDefaultsHelpFormatter, ArgumentParser, Namespace
+from argparse import Action, ArgumentDefaultsHelpFormatter, ArgumentParser, Namespace
 from pathlib import Path
 import shlex
+from typing import Any
+
+
+class OverrideMode(Action):
+    def __init__(self, *args: Any, mode: str, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.mode = mode
+
+    def __call__(
+        self, parser: ArgumentParser, namespace: Namespace, values: Any, option_string: str | None = None
+    ) -> None:
+        setattr(namespace, self.dest, values)
+        namespace.mode = self.mode
 
 
 class JobBackend(ABC):
     """Common CLI implementation for job backends."""
 
     args: Namespace
-    mode: str
 
     @classmethod
     def main(cls) -> None:
@@ -43,12 +55,12 @@ class JobBackend(ABC):
         common.add_argument("command", nargs="+")
 
         sub_parser = sub_parsers.add_parser("cpu", parents=[common], formatter_class=ArgumentDefaultsHelpFormatter)
-        sub_parser.add_argument("--n_tasks", type=int)
+        sub_parser.add_argument("--n_tasks", type=int, action=OverrideMode, mode="cpu-array")
         sub_parser.add_argument("--n_tasks_per_proc", type=int, default=cpu_n_tasks_per_proc, help="Tasks per process")
         sub_parser.add_argument("--n_procs", type=int, default=cpu_n_procs, help="Processes per job")
 
         sub_parser = sub_parsers.add_parser("gpu", parents=[common], formatter_class=ArgumentDefaultsHelpFormatter)
-        sub_parser.add_argument("--n_tasks", type=int)
+        sub_parser.add_argument("--n_tasks", type=int, action=OverrideMode, mode="gpu-array")
         sub_parser.add_argument("--n_tasks_per_proc", type=int, default=gpu_n_tasks_per_proc, help="Tasks per process")
         sub_parser.add_argument("--n_procs", type=int, default=gpu_n_procs, help="Processes per job")
 
@@ -62,13 +74,9 @@ class JobBackend(ABC):
     def _parse_arguments(self) -> None:
         self.args = self._create_argument_parser().parse_args()
 
-        self.mode = self.args.mode
-        if self.mode in ("cpu", "gpu") and self.args.n_tasks is not None:
-            self.mode += "-array"
-
     @property
     def is_array(self) -> bool:
-        return self.mode in ("cpu-array", "gpu-array")
+        return self.args.mode in ("cpu-array", "gpu-array")
 
     def _prepare_command(self) -> str:
         command = self._format_command()

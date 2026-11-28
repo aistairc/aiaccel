@@ -28,6 +28,8 @@ def test_parser_defaults(capsys: pytest.CaptureFixture[str]) -> None:
     parser = backend._create_argument_parser()
     args = parser.parse_args(["gpu", "--n_tasks", "20", "test.log", "echo"])
 
+    assert args.mode == "gpu-array"
+    assert args.n_tasks == 20
     assert args.walltime == "2:0:0"
     assert args.n_tasks_per_proc == 16
     assert args.n_procs == 4
@@ -60,7 +62,7 @@ def test_modes(monkeypatch: pytest.MonkeyPatch, mode: str, extra: list[str], exp
     backend = LocalBackend(config)
     backend._parse_arguments()
 
-    assert backend.mode == expected
+    assert backend.args.mode == expected
     assert backend.is_array == expected.endswith("-array")
 
 

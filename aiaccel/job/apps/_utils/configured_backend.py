@@ -67,7 +67,7 @@ class ConfiguredBackend(JobBackend):
         return parser
 
     def _format_command(self) -> str:
-        return self.config[self.mode].job.format(command=super()._format_command(), args=self.args)
+        return self.config[self.args.mode].job.format(command=super()._format_command(), args=self.args)
 
     def _write_job_script(self, script: str) -> Path:
         self.args.log_filename.parent.mkdir(exist_ok=True, parents=True)

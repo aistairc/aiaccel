@@ -13,7 +13,7 @@ class SlurmBackend(SchedulerBackend):
 
     def _submit_command(self) -> str:
         sbatch = self.config.sbatch.format(args=self.args)
-        options = self.config[self.mode].sbatch_args.format(args=self.args)
+        options = self.config[self.args.mode].sbatch_args.format(args=self.args)
 
         return f"{sbatch} {options}"
 
