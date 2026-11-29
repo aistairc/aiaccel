@@ -81,9 +81,7 @@ class JobBackend(ABC, Generic[ArgsT]):
         sub_parser.add_argument("--n_tasks", type=int, action=OverrideMode, mode="gpu-array")
         sub_parser.add_argument("--n_tasks_per_proc", type=int, default=gpu_n_tasks_per_proc, help="Tasks per process")
         sub_parser.add_argument("--n_procs", type=int, default=gpu_n_procs, help="Processes per job")
-        sub_parser.add_argument(
-            "--n_gpus_per_proc", type=int, default=gpu_n_gpus_per_proc, help="GPUs per process"
-        )
+        sub_parser.add_argument("--n_gpus_per_proc", type=int, default=gpu_n_gpus_per_proc, help="GPUs per process")
 
         sub_parser = sub_parsers.add_parser("mpi", parents=[common], formatter_class=ArgumentDefaultsHelpFormatter)
         sub_parser.add_argument("--n_procs", type=int, required=True)
