@@ -6,7 +6,8 @@ script_prologue: |
 
   export CUDA_VISIBLE_DEVICES=all
 
-  select_gpu_devices() {
+  # Return comma-separated GPU IDs for a process ($1: 1-based process index, $2: GPUs per process).
+  gpu_devices() {
       local start=$(( ($1 - 1) * $2 ))
       seq -s , "$start" "$(( start + $2 - 1 ))"
   }
@@ -32,7 +33,7 @@ gpu-array:
   n_procs: 1
   n_gpus_per_proc: 1
   qsub_args: "-l gpu_$(( {args.n_procs} * {args.n_gpus_per_proc} ))=1 -t 1-{args.n_tasks}:$(( {args.n_tasks_per_proc} * {args.n_procs} ))"
-  job: "CUDA_VISIBLE_DEVICES=$(select_gpu_devices $LOCAL_PROC_INDEX {args.n_gpus_per_proc}) {command}"
+  job: "CUDA_VISIBLE_DEVICES=$(gpu_devices $LOCAL_PROC_INDEX {args.n_gpus_per_proc}) {command}"
 
 mpi:
   n_nodes: 1
