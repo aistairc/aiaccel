@@ -25,8 +25,9 @@ gpu:
 gpu-array:
   n_tasks_per_proc: 128
   n_procs: 8
+  n_gpus_per_proc: 1
   qsub_args: "-q rt_HF -l select=1 -J 1-{args.n_tasks}:$(( {args.n_tasks_per_proc} * {args.n_procs} ))"
-  job: "CUDA_VISIBLE_DEVICES=$(( LOCAL_PROC_INDEX % 8 )) {command}"
+  job: "CUDA_VISIBLE_DEVICES=$(seq -s , $(( (LOCAL_PROC_INDEX - 1) * {args.n_gpus_per_proc} )) $(( LOCAL_PROC_INDEX * {args.n_gpus_per_proc} - 1 ))) {command}"
 
 mpi:
   n_nodes: 1

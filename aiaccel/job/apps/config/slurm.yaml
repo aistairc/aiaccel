@@ -23,8 +23,9 @@ gpu:
 gpu-array:
   n_tasks_per_proc: 64
   n_procs: 4
+  n_gpus_per_proc: 1
   sbatch_args: "-p gpu1 -N 1 --array=1-{args.n_tasks}:$(( {args.n_tasks_per_proc} * {args.n_procs} ))"
-  job: "CUDA_VISIBLE_DEVICES=$(( LOCAL_PROC_INDEX % 8 )) {command}"
+  job: "CUDA_VISIBLE_DEVICES=$(seq -s , $(( (LOCAL_PROC_INDEX - 1) * {args.n_gpus_per_proc} )) $(( LOCAL_PROC_INDEX * {args.n_gpus_per_proc} - 1 ))) {command}"
 
 mpi:
   n_nodes: 1

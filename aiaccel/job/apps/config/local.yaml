@@ -19,7 +19,8 @@ gpu:
 gpu-array:
   n_tasks_per_proc: null
   n_procs: 8
-  job: "CUDA_VISIBLE_DEVICES=$(( LOCAL_PROC_INDEX % {args.n_procs} )) {command}"
+  n_gpus_per_proc: 1
+  job: "CUDA_VISIBLE_DEVICES=$(seq -s , $(( (LOCAL_PROC_INDEX - 1) * {args.n_gpus_per_proc} )) $(( LOCAL_PROC_INDEX * {args.n_gpus_per_proc} - 1 ))) {command}"
 
 mpi:
   n_nodes: null
