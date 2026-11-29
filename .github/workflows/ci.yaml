@@ -77,4 +77,4 @@ jobs:
         run: |
           pixi run -e gh-actions pytest -s -v \
             --job-backend ${{ matrix.scheduler }} \
-            tests/job/apps/test_common.py tests/job/apps/test_scheduler.py
+            tests/job/apps/test_common.py tests/job/apps/test_schedulers.py

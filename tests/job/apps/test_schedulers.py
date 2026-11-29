@@ -8,6 +8,8 @@ import time
 
 import pytest
 
+from tests.job.apps.test_common import job_failure as job_failure
+
 
 def _get_job_id(scheduler: str, stdout: str) -> str:
     if scheduler == "sge":
