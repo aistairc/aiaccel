@@ -6,6 +6,11 @@ script_prologue: |
 
   export CUDA_VISIBLE_DEVICES=all
 
+  select_gpu_devices() {
+      local start=$(( ($1 - 1) * $2 ))
+      seq -s , "$start" "$(( start + $2 - 1 ))"
+  }
+
 qsub: "qsub -g $JOB_GROUP -l h_rt={args.walltime} -N {job_name}"
 
 cpu:
@@ -27,7 +32,7 @@ gpu-array:
   n_procs: 1
   n_gpus_per_proc: 1
   qsub_args: "-l gpu_$(( {args.n_procs} * {args.n_gpus_per_proc} ))=1 -t 1-{args.n_tasks}:$(( {args.n_tasks_per_proc} * {args.n_procs} ))"
-  job: "CUDA_VISIBLE_DEVICES=$(seq -s , $(( (LOCAL_PROC_INDEX - 1) * {args.n_gpus_per_proc} )) $(( LOCAL_PROC_INDEX * {args.n_gpus_per_proc} - 1 ))) {command}"
+  job: "CUDA_VISIBLE_DEVICES=$(select_gpu_devices $LOCAL_PROC_INDEX {args.n_gpus_per_proc}) {command}"
 
 mpi:
   n_nodes: 1
