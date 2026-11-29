@@ -14,9 +14,6 @@ logger = logging.getLogger(__name__)
 class LocalBackend(ShellBackend):
     config_name = "local.yaml"
 
-    def _prepare_single_command(self, command: str) -> str:
-        return f"{command} 2>&1 | tee {self.args.log_filename}"
-
     def _prepare_array_command(self, command: str) -> str:
         if self.args.n_tasks is None or self.args.n_procs is None or self.args.n_tasks < 1 or self.args.n_procs < 1:
             raise ValueError("Array task and process counts must be positive")
@@ -37,10 +34,11 @@ trap 'exit $?' ERR EXIT  # at error and exit
 trap 'echo 143' TERM  # at termination (by job scheduler)
 trap 'kill 0' INT
 
-
+(
 {self.config.script_prologue}
 
 {command}
+) 2>&1 | tee {shlex.quote(str(self.args.log_filename))}
 """
 
     def run(self) -> None:
@@ -54,7 +52,7 @@ trap 'kill 0' INT
         script = self._render_script(command)
         filename = self._write_job_script(script)
 
-        subprocess.run(f"bash {shlex.quote(str(filename))}", shell=True, check=True)
+        subprocess.run(["bash", str(filename)], check=True)
 
 
 main = LocalBackend.main
