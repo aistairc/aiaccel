@@ -1,11 +1,12 @@
 # Copyright (C) 2025 National Institute of Advanced Industrial Science and Technology (AIST)
 # SPDX-License-Identifier: MIT
 
+from typing import Any, Generic, Literal, TypeVar
+from typing_extensions import Self
+
 from abc import ABC, abstractmethod
 from argparse import Action, ArgumentDefaultsHelpFormatter, ArgumentParser, Namespace
 from pathlib import Path
-import shlex
-from typing import Any
 
 
 class OverrideMode(Action):
@@ -20,24 +21,39 @@ class OverrideMode(Action):
         namespace.mode = self.mode
 
 
-class JobBackend(ABC):
+class JobArguments(Namespace):
+    mode: Literal["cpu", "cpu-array", "gpu", "gpu-array", "mpi", "train"]
+    log_filename: Path
+    command: list[str]
+
+    walltime: str | None = None
+    n_tasks: int | None = None
+    n_tasks_per_proc: int | None = None
+    n_procs: int | None = None
+    n_nodes: int | None = None
+    n_gpus: int | None = None
+
+
+ArgsT = TypeVar("ArgsT", bound=JobArguments)
+
+
+class JobBackend(ABC, Generic[ArgsT]):
     """Common CLI implementation for job backends."""
 
-    args: Namespace
+    def __init__(self, args: ArgsT) -> None:
+        self.args = args
 
     @classmethod
     def main(cls) -> None:
-        backend = cls()
-        backend._parse_arguments()
+        cls.from_cli().run()
 
-        backend.run()
-
+    @classmethod
     @abstractmethod
-    def _create_argument_parser(self) -> ArgumentParser:
-        """Create the CLI parser with backend-specific defaults."""
+    def from_cli(cls) -> Self:
+        """Create a backend from CLI arguments."""
 
-    def _prepare_argument_parser(
-        self,
+    @staticmethod
+    def _add_job_arguments(
         parser: ArgumentParser,
         *,
         walltime: str | None,
@@ -70,28 +86,6 @@ class JobBackend(ABC):
 
         sub_parser = sub_parsers.add_parser("train", parents=[common], formatter_class=ArgumentDefaultsHelpFormatter)
         sub_parser.add_argument("--n_gpus", type=int)
-
-    def _parse_arguments(self) -> None:
-        self.args = self._create_argument_parser().parse_args()
-
-    def _prepare_command(self) -> str:
-        command = self._format_command()
-
-        if self.args.mode in ("cpu-array", "gpu-array"):
-            return self._prepare_array_command(command)
-        else:
-            return self._prepare_single_command(command)
-
-    def _format_command(self) -> str:
-        return shlex.join(self.args.command)
-
-    @abstractmethod
-    def _prepare_single_command(self, command: str) -> str:
-        """Prepare the command for a single job."""
-
-    @abstractmethod
-    def _prepare_array_command(self, command: str) -> str:
-        """Prepare the command for an array job."""
 
     @abstractmethod
     def run(self) -> None:

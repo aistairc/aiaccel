@@ -8,10 +8,10 @@ import shlex
 import subprocess
 import time
 
-from aiaccel.job.apps._utils.configured_backend import ConfiguredBackend
+from aiaccel.job.apps._utils.shell_backend import ShellBackend
 
 
-class SchedulerBackend(ConfiguredBackend):
+class SchedulerBackend(ShellBackend):
     """Shared synchronous workflow for script-based batch schedulers."""
 
     array_index_var: str
@@ -25,36 +25,27 @@ class SchedulerBackend(ConfiguredBackend):
     def _render_script(self, command: str, log_filename: str, status_filename: Path) -> str:
         """Render backend-specific scheduler directives and shell prologue."""
 
-    def _prepare_single_command(self, command: str) -> str:
-        return command
-
     def _prepare_array_command(self, command: str) -> str:
+        if self.args.n_tasks_per_proc is None:
+            raise ValueError("Tasks per process must be specified")
+
         prefix = shlex.quote(str(self.args.log_filename.with_suffix("").absolute()))
         index = self.array_index_var
 
-        return f"""\
-for LOCAL_PROC_INDEX in {{1..{self.args.n_procs}}}; do
-    TASK_INDEX=$(( {index} + {self.args.n_tasks_per_proc} * (LOCAL_PROC_INDEX - 1) ))
+        command = f"{command} > {prefix}.${{{index}}}-${{LOCAL_PROC_INDEX}}.log 2>&1"
 
-    if [[ $TASK_INDEX -gt {self.args.n_tasks} ]]; then
-        break
-    fi
-
-    TASK_INDEX=$TASK_INDEX \\
-    TASK_STEPSIZE={self.args.n_tasks_per_proc} \\
-        {command} > {prefix}.${{{index}}}-${{LOCAL_PROC_INDEX}}.log 2>&1 &
-
-    pids[$LOCAL_PROC_INDEX]=$!
-done
-
-for i in "${{!pids[@]}}"; do
-    wait ${{pids[$i]}}
-done
-"""
+        return self._generate_array_command(command, start_index=index, n_tasks_per_proc=self.args.n_tasks_per_proc)
 
     def _status_paths(self) -> tuple[Path, list[Path], str]:
         if self.args.mode in ("cpu-array", "gpu-array"):
-            if self.args.n_tasks < 1 or self.args.n_tasks_per_proc < 1 or self.args.n_procs < 1:
+            if (
+                self.args.n_tasks is None
+                or self.args.n_tasks_per_proc is None
+                or self.args.n_procs is None
+                or self.args.n_tasks < 1
+                or self.args.n_tasks_per_proc < 1
+                or self.args.n_procs < 1
+            ):
                 raise ValueError("Array task and process counts must be positive")
 
             status = self.args.log_filename.with_suffix(f".${{{self.array_index_var}}}.out").absolute()

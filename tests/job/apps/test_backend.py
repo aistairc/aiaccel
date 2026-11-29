@@ -1,6 +1,8 @@
 # Copyright (C) 2025 National Institute of Advanced Industrial Science and Technology (AIST)
 # SPDX-License-Identifier: MIT
 
+from typing_extensions import Self
+
 from argparse import ArgumentParser
 import sys
 from pathlib import Path
@@ -8,7 +10,8 @@ from pathlib import Path
 import pytest
 from omegaconf import OmegaConf
 
-from aiaccel.job.apps._utils.backend import JobBackend
+from aiaccel.job.apps._utils.backend import JobArguments, JobBackend
+from aiaccel.job.apps._utils.shell_backend import ShellArguments, ShellBackend
 from aiaccel.job.apps.local import LocalBackend
 from aiaccel.job.apps.pbs import PBSBackend
 from aiaccel.job.apps.slurm import SlurmBackend
@@ -26,11 +29,10 @@ def test_parser_defaults(capsys: pytest.CaptureFixture[str], tmp_path: Path, mon
 
     config_path = tmp_path / "config.yaml"
     OmegaConf.save(config, config_path)
-    monkeypatch.setattr(sys, "argv", ["local", "--config", str(config_path), "gpu", "--help"])
+    monkeypatch.setattr(sys, "argv", ["local", "--config", str(config_path), "gpu", "--n_tasks", "20", "test.log", "echo"])
 
-    backend = LocalBackend()
-    parser = backend._create_argument_parser()
-    args = parser.parse_args(["gpu", "--n_tasks", "20", "test.log", "echo"])
+    backend = LocalBackend.from_cli()
+    args = backend.args
 
     assert args.mode == "gpu-array"
     assert args.n_tasks == 20
@@ -38,8 +40,9 @@ def test_parser_defaults(capsys: pytest.CaptureFixture[str], tmp_path: Path, mon
     assert args.n_tasks_per_proc == 16
     assert args.n_procs == 4
 
+    monkeypatch.setattr(sys, "argv", ["local", "--config", str(config_path), "gpu", "--help"])
     with pytest.raises(SystemExit) as exc_info:
-        parser.parse_args(["gpu", "--help"])
+        LocalBackend.from_cli()
     assert exc_info.value.code == 0
     assert "default: 16" in capsys.readouterr().out
 
@@ -66,8 +69,7 @@ def test_modes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str, extra
     OmegaConf.save(config, config_path)
 
     monkeypatch.setattr(sys, "argv", ["local", "--config", str(config_path), mode, *extra, "test.log", "echo"])
-    backend = LocalBackend()
-    backend._parse_arguments()
+    backend = LocalBackend.from_cli()
 
     assert backend.args.mode == expected
 
@@ -86,11 +88,10 @@ def test_local_backend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
     config_path = tmp_path / "config.yaml"
     OmegaConf.save(config, config_path)
-    backend = LocalBackend()
 
     log = tmp_path / "single.log"
     monkeypatch.setattr(sys, "argv", ["local", "--config", str(config_path), "cpu", str(log), "echo", "hello"])
-    backend._parse_arguments()
+    backend = LocalBackend.from_cli()
     backend.run()
 
     assert "hello" in log.read_text()
@@ -99,7 +100,7 @@ def test_local_backend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         sys, "argv", ["local", "--config", str(config_path), "cpu", "--n_tasks", "2", str(log), "echo", "hello"]
     )
-    backend._parse_arguments()
+    backend = LocalBackend.from_cli()
     backend.run()
 
     assert (tmp_path / "array.1.log").exists()
@@ -108,8 +109,7 @@ def test_local_backend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_status_files(tmp_path: Path) -> None:
     status = tmp_path / "test.out"
-    backend = PBSBackend()
-    backend.config = OmegaConf.create({"use_scandir": False})
+    backend = PBSBackend(ShellArguments(), OmegaConf.create({"use_scandir": False}))
 
     status.write_text("0")
     backend._wait_for_status_files([status])
@@ -123,7 +123,7 @@ def test_status_files(tmp_path: Path) -> None:
 @pytest.mark.parametrize("backend_cls", [LocalBackend, PBSBackend, SlurmBackend])
 @pytest.mark.parametrize("array", [False, True])
 def test_prepare_command(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backend_cls: type[JobBackend], array: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backend_cls: type[ShellBackend], array: bool
 ) -> None:
     config = OmegaConf.create(
         {
@@ -141,8 +141,7 @@ def test_prepare_command(
     monkeypatch.setattr(
         sys, "argv", ["job", "--config", str(config_path), "cpu", *extra, "test.log", "echo", "hello world"]
     )
-    backend = backend_cls()
-    backend._parse_arguments()
+    backend = backend_cls.from_cli()
 
     command = backend._prepare_command()
 
@@ -159,11 +158,12 @@ def test_prepare_command(
 
 
 def test_backend_without_config(monkeypatch: pytest.MonkeyPatch) -> None:
-    class Backend(JobBackend):
-        def _create_argument_parser(self) -> ArgumentParser:
+    class Backend(JobBackend[JobArguments]):
+        @classmethod
+        def from_cli(cls) -> Self:
             parser = ArgumentParser()
 
-            self._prepare_argument_parser(
+            cls._add_job_arguments(
                 parser,
                 walltime=None,
                 cpu_n_tasks_per_proc=None,
@@ -173,24 +173,23 @@ def test_backend_without_config(monkeypatch: pytest.MonkeyPatch) -> None:
                 mpi_n_nodes=None,
             )
 
-            return parser
+            args = JobArguments()
+            parser.parse_args(namespace=args)
 
-        def _prepare_single_command(self, command: str) -> str:
-            return f"single {command}"
-
-        def _prepare_array_command(self, command: str) -> str:
-            return f"array {command}"
+            return cls(args)
 
         def run(self) -> None:
             pass
 
-    backend = Backend()
     monkeypatch.setattr(sys, "argv", ["job", "cpu", "test.log", "echo", "hello world"])
-    backend._parse_arguments()
+    backend = Backend.from_cli()
 
-    assert backend._prepare_command() == "single echo 'hello world'"
+    assert backend.args.mode == "cpu"
+    assert backend.args.n_tasks is None
+    assert backend.args.command == ["echo", "hello world"]
 
     monkeypatch.setattr(sys, "argv", ["job", "gpu", "--n_tasks", "2", "test.log", "echo", "hello world"])
-    backend._parse_arguments()
+    backend = Backend.from_cli()
 
-    assert backend._prepare_command() == "array echo 'hello world'"
+    assert backend.args.mode == "gpu-array"
+    assert backend.args.n_tasks == 2

@@ -6,42 +6,27 @@ from math import ceil
 import shlex
 import subprocess
 
-from aiaccel.job.apps._utils.configured_backend import ConfiguredBackend
+from aiaccel.job.apps._utils.shell_backend import ShellBackend
 
 logger = logging.getLogger(__name__)
 
 
-class LocalBackend(ConfiguredBackend):
+class LocalBackend(ShellBackend):
     config_name = "local.yaml"
 
     def _prepare_single_command(self, command: str) -> str:
         return f"{command} 2>&1 | tee {self.args.log_filename}"
 
     def _prepare_array_command(self, command: str) -> str:
-        if self.args.n_tasks < 1 or self.args.n_procs < 1:
+        if self.args.n_tasks is None or self.args.n_procs is None or self.args.n_tasks < 1 or self.args.n_procs < 1:
             raise ValueError("Array task and process counts must be positive")
 
         n_tasks_per_proc = ceil(self.args.n_tasks / self.args.n_procs)
 
-        return f"""\
-for LOCAL_PROC_INDEX in {{1..{self.args.n_procs}}}; do
-    TASK_INDEX=$(( 1 + {n_tasks_per_proc} * (LOCAL_PROC_INDEX - 1) ))
+        log = self.args.log_filename.with_suffix("")
+        command = f"{command} 2>&1 | tee {log}.${{LOCAL_PROC_INDEX}}.log"
 
-    if [[ $TASK_INDEX -gt {self.args.n_tasks} ]]; then
-        break
-    fi
-
-    TASK_INDEX=$TASK_INDEX \\
-    TASK_STEPSIZE={n_tasks_per_proc} \\
-        {command} 2>&1 | tee {self.args.log_filename.with_suffix("")}.${{LOCAL_PROC_INDEX}}.log &
-
-    pids[$LOCAL_PROC_INDEX]=$!
-done
-
-for i in "${{!pids[@]}}"; do
-    wait ${{pids[$i]}}
-done
-"""
+        return self._generate_array_command(command, start_index="1", n_tasks_per_proc=n_tasks_per_proc)
 
     def _render_script(self, command: str) -> str:
         return f"""\
