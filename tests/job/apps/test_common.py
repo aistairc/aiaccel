@@ -74,8 +74,8 @@ def _kill_process(cmd: list[str | Path], tmp_path: Path) -> subprocess.Completed
     return subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr)
 
 
-@pytest.fixture
-def job_failure(
+@pytest.fixture(name="job_failure")
+def job_failure_fixture(
     request: pytest.FixtureRequest, cmd: list[str | Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> tuple[subprocess.CompletedProcess[str], Path, int]:
     monkeypatch.chdir(tmp_path)
