@@ -20,7 +20,7 @@ class LocalBackend(ShellBackend):
 
         n_tasks_per_proc = ceil(self.args.n_tasks / self.args.n_procs)
 
-        log = self.args.log_filename.with_suffix("")
+        log = shlex.quote(str(self.args.log_filename.with_suffix("")))
         command = f"{command} 2>&1 | tee {log}.${{LOCAL_PROC_INDEX}}.log"
 
         return self._generate_array_command(command, start_index="1", n_tasks_per_proc=n_tasks_per_proc)

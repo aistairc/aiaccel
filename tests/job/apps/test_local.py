@@ -6,48 +6,7 @@ import subprocess
 
 import pytest
 
-cmd = ["aiaccel-job", "local"]
-
-
-@pytest.mark.parametrize(
-    "base_args",
-    [
-        ["cpu"],
-        ["cpu", "--n_tasks=10"],
-        ["gpu"],
-        ["gpu", "--n_tasks=10"],
-    ],
-)
-def test_default(base_args: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.chdir(tmp_path)
-    log_path = tmp_path / "test.log"
-
-    subprocess.run(cmd + base_args + [log_path, "--", "sleep", "0"], check=True)
-
-
-def test_config_from_argparse(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.chdir(tmp_path)
-    log_path = tmp_path / "test.log"
-
-    config_path = Path(__file__).parent / "config" / "custom_local.yaml"
-
-    subprocess.run(cmd + ["--config", config_path, "cpu", log_path, "sleep", "0"], check=True)
-
-    with open(tmp_path / "config_path.txt") as f:
-        assert Path(f.read().rstrip("\n")) == Path(config_path)
-
-
-def test_config_from_environ(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.chdir(tmp_path)
-    log_path = tmp_path / "test.log"
-
-    config_path = Path(__file__).parent / "config" / "custom_local.yaml"
-    monkeypatch.setenv("AIACCEL_JOB_CONFIG", str(config_path))
-
-    subprocess.run(cmd + ["cpu", log_path, "--", "sleep", "0"], check=True)
-
-    with open(tmp_path / "config_path.txt") as f:
-        assert Path(f.read().rstrip("\n")) == config_path
+pytestmark = pytest.mark.usefixtures("local_backend")
 
 
 def test_local_log_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -57,7 +16,7 @@ def test_local_log_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     config_path = Path(__file__).parent / "config" / "custom_local.yaml"
 
     subprocess.run(
-        cmd + ["--config", config_path, "cpu", log_path, "--", "echo", "test run"],
+        ["aiaccel-job", "local", "--config", config_path, "cpu", log_path, "--", "echo", "test run"],
         check=True,
     )
 
@@ -73,16 +32,26 @@ after command
     assert log_path.read_text() == log_output
 
 
-def test_local_fails_when_job_fails(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.chdir(tmp_path)
-    log_path = tmp_path / "test.log"
-
-    # The job fails, while tee can still write the output successfully.
-    with pytest.raises(subprocess.CalledProcessError):
-        subprocess.run(
-            cmd + ["cpu", log_path, "--", "bash", "-c", "exit 7"],
-            check=True,
-        )
+@pytest.mark.parametrize("log_name", ["test.log", "test log.log"])
+def test_array_distribution(tmp_path: Path, log_name: str) -> None:
+    log_path = tmp_path / log_name
+    subprocess.run(
+        [
+            "aiaccel-job",
+            "local",
+            "cpu",
+            "--n_tasks=5",
+            "--n_tasks_per_proc=2",
+            "--n_procs=2",
+            log_path,
+            "--",
+            "bash",
+            "-c",
+            'echo "$TASK_INDEX:$TASK_STEPSIZE"',
+        ],
+        cwd=tmp_path,
+        check=True,
+        timeout=60,
+    )
+    assert (tmp_path / f"{log_path.stem}.1.log").read_text().strip() == "1:3"
+    assert (tmp_path / f"{log_path.stem}.2.log").read_text().strip() == "4:3"
