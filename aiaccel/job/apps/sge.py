@@ -38,7 +38,7 @@ trap 'echo $? > "{status_filename}"' ERR EXIT  # at error and exit
 trap 'echo 143 > "{status_filename}"' TERM  # at termination (by job scheduler)
 trap 'echo 140 > "{status_filename}"' USR2
 
-{self.config.script_prologue}
+{self._script_prologue()}
 
 {command}
 """

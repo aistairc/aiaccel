@@ -68,6 +68,13 @@ class ShellBackend(JobBackend[ShellArguments]):
 
         return cls(args, config)
 
+    def _script_prologue(self) -> str:
+        prologue = cast(str, self.config.script_prologue)
+        mode_prologue = cast(str, self.config[self.args.mode].get("script_prologue", ""))
+        if mode_prologue:
+            return f"{prologue}\n{mode_prologue}"
+        return prologue
+
     def _format_command(self) -> str:
         template = cast(str, self.config[self.args.mode].job)
         return template.format(command=shlex.join(self.args.command), args=self.args)
