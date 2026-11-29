@@ -6,15 +6,7 @@ import subprocess
 
 import pytest
 
-from tests.job.apps.base_job_tests import BaseJobTests
-
-
-class TestLocal(BaseJobTests):
-    use_config_default = False
-
-    # Skip test_cpu_cancel_job in local
-    def skip_cpu_cancel_job(self) -> None:
-        pytest.skip("Scheduler cancellation is not supported")
+pytestmark = pytest.mark.usefixtures("local_backend")
 
 
 def test_local_log_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -24,7 +16,7 @@ def test_local_log_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     config_path = Path(__file__).parent / "config" / "custom_local.yaml"
 
     subprocess.run(
-        TestLocal.cmd + ["--config", config_path, "cpu", log_path, "--", "echo", "test run"],
+        ["aiaccel-job", "local", "--config", config_path, "cpu", log_path, "--", "echo", "test run"],
         check=True,
     )
 
@@ -38,3 +30,28 @@ test run
 after command
 """
     assert log_path.read_text() == log_output
+
+
+@pytest.mark.parametrize("log_name", ["test.log", "test log.log"])
+def test_array_distribution(tmp_path: Path, log_name: str) -> None:
+    log_path = tmp_path / log_name
+    subprocess.run(
+        [
+            "aiaccel-job",
+            "local",
+            "cpu",
+            "--n_tasks=5",
+            "--n_tasks_per_proc=2",
+            "--n_procs=2",
+            log_path,
+            "--",
+            "bash",
+            "-c",
+            'echo "$TASK_INDEX:$TASK_STEPSIZE"',
+        ],
+        cwd=tmp_path,
+        check=True,
+        timeout=60,
+    )
+    assert (tmp_path / f"{log_path.stem}.1.log").read_text().strip() == "1:3"
+    assert (tmp_path / f"{log_path.stem}.2.log").read_text().strip() == "4:3"

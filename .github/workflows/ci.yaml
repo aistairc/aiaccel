@@ -13,7 +13,7 @@ jobs:
       matrix:
         os: ["ubuntu-22.04"]
         python-version: ["3.10"]
-        test_target: ["config", "hpo", "modelbridge", "torch"]
+        test_target: ["config", "hpo", "modelbridge", "torch", "job/backends"]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -46,7 +46,8 @@ jobs:
       - name: Run pytest
         run: |
           pixi run -e gh-actions pytest -v \
-            tests/job/apps/test_local.py
+            --job-backend local \
+            tests/job/apps/test_common.py tests/job/apps/test_local.py
   ci-job-scheduler:
     name: CI (ubuntu-24.04, job/${{ matrix.scheduler }})
     runs-on: ubuntu-24.04
@@ -75,4 +76,5 @@ jobs:
       - name: Run ${{ matrix.scheduler }} tests
         run: |
           pixi run -e gh-actions pytest -s -v \
-            tests/job/apps/test_${{ matrix.scheduler }}.py
+            --job-backend ${{ matrix.scheduler }} \
+            tests/job/apps/test_common.py tests/job/apps/test_scheduler.py
