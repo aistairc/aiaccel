@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from tests.job.apps.test_common import job_failure as job_failure
+from tests.job.apps.test_common import job_failure_fixture as job_failure_fixture
 
 
 def _get_job_id(scheduler: str, stdout: str) -> str:
