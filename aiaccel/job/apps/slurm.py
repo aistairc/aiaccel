@@ -32,6 +32,7 @@ trap 'echo 143 > "{status_filename}"' TERM  # at termination (by job scheduler)
 
 
 {self.config.script_prologue}
+{self.config[self.args.mode].get("script_prologue", "")}
 
 {command}
 """

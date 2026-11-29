@@ -37,6 +37,7 @@ fi
 
 
 {self.config.script_prologue}
+{self.config[self.args.mode].get("script_prologue", "")}
 
 {command}
 """

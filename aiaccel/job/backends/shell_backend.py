@@ -59,6 +59,7 @@ class ShellBackend(JobBackend[ShellArguments]):
             cpu_n_procs=config["cpu-array"].n_procs,
             gpu_n_tasks_per_proc=config["gpu-array"].n_tasks_per_proc,
             gpu_n_procs=config["gpu-array"].n_procs,
+            gpu_n_gpus_per_proc=config["gpu-array"].get("n_gpus_per_proc", 1),
             mpi_n_nodes=config["mpi"].n_nodes,
         )
 
@@ -72,6 +73,9 @@ class ShellBackend(JobBackend[ShellArguments]):
         return template.format(command=shlex.join(self.args.command), args=self.args)
 
     def _prepare_command(self) -> str:
+        if self.args.mode == "gpu-array" and self.args.n_gpus_per_proc < 1:
+            raise ValueError("GPUs per process must be positive")
+
         command = self._format_command()
 
         if self.args.mode in ("cpu-array", "gpu-array"):
