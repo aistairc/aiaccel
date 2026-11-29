@@ -6,7 +6,7 @@ from math import ceil
 import shlex
 import subprocess
 
-from aiaccel.job.apps._utils.shell_backend import ShellBackend
+from aiaccel.job.backends.shell_backend import ShellBackend
 
 logger = logging.getLogger(__name__)
 

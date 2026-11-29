@@ -14,7 +14,7 @@ import shlex
 from omegaconf import DictConfig
 
 from aiaccel.config import prepare_config, print_config
-from aiaccel.job.apps._utils.backend import JobArguments, JobBackend
+from aiaccel.job.backends.backend import JobArguments, JobBackend
 
 
 class ShellArguments(JobArguments):

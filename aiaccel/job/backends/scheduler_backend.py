@@ -8,7 +8,7 @@ import shlex
 import subprocess
 import time
 
-from aiaccel.job.apps._utils.shell_backend import ShellBackend
+from aiaccel.job.backends.shell_backend import ShellBackend
 
 
 class SchedulerBackend(ShellBackend):

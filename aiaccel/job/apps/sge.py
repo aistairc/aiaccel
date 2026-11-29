@@ -4,7 +4,7 @@
 from pathlib import Path
 import re
 
-from aiaccel.job.apps._utils.scheduler_backend import SchedulerBackend
+from aiaccel.job.backends.scheduler_backend import SchedulerBackend
 
 
 class SGEBackend(SchedulerBackend):
