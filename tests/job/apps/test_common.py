@@ -134,9 +134,7 @@ def test_config_from_argparse(
         assert Path(f.read().rstrip("\n")) == config_path
 
 
-def test_config_from_environ(
-    backend: str, config_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_config_from_environ(backend: str, config_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     log_path = tmp_path / "test.log"
     monkeypatch.setenv("AIACCEL_JOB_CONFIG", str(config_path))

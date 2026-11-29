@@ -46,9 +46,7 @@ def test_write_job_script(tmp_path: Path) -> None:
 @pytest.mark.parametrize("source", ["argument", "environment"])
 def test_config_from_cli(source: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = tmp_path / "custom.yaml"
-    path.write_text(
-        "_base_: ${resolve_pkg_path:aiaccel.job.apps.config}/local.yaml\ncpu-array:\n  n_procs: 7\n"
-    )
+    path.write_text("_base_: ${resolve_pkg_path:aiaccel.job.apps.config}/local.yaml\ncpu-array:\n  n_procs: 7\n")
     monkeypatch.delenv("AIACCEL_JOB_CONFIG", raising=False)
     argv = ["aiaccel-job"]
     if source == "argument":
