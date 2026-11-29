@@ -35,9 +35,9 @@ trap 'echo 143' TERM  # at termination (by job scheduler)
 trap 'kill 0' INT
 
 (
-    {self.config.script_prologue}
+{self.config.script_prologue}
 
-    {command}
+{command}
 ) 2>&1 | tee {shlex.quote(str(self.args.log_filename))}
 """
 
