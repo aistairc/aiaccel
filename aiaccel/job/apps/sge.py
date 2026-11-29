@@ -1,120 +1,51 @@
-#! /usr/bin/env python
-
-
 # Copyright (C) 2025 National Institute of Advanced Industrial Science and Technology (AIST)
 # SPDX-License-Identifier: MIT
 
-import os
 from pathlib import Path
 import re
-import shlex
-import subprocess
-import time
 
-from aiaccel.job.apps import prepare_argument_parser
+from aiaccel.job.backends.scheduler_backend import SchedulerBackend
 
 
-def _append_notify_option_if_needed(qsub: str, qsub_args: str) -> str:
-    notify_option_pattern = re.compile(r"(?<!\S)-notify(?=\s|$)")
-    has_notify_in_qsub = notify_option_pattern.search(qsub) is not None
-    has_notify_in_qsub_args = notify_option_pattern.search(qsub_args) is not None
-    if has_notify_in_qsub or has_notify_in_qsub_args:
-        return qsub_args
+class SGEBackend(SchedulerBackend):
+    config_name = "sge.yaml"
+    array_index_var = "SGE_TASK_ID"
+    array_log_suffix = ".$TASK_ID.log"
 
-    return f"-notify {qsub_args}" if qsub_args else "-notify"
+    def _submit_command(self) -> str:
+        name = self._format_job_name(self.config.get("job_name", self.args.log_filename.with_suffix("")))
 
+        qsub = self.config.qsub.format(args=self.args, job_name=name)
+        options = self.config[self.args.mode].qsub_args.format(args=self.args)
 
-def main() -> None:
-    # Load configuration (from the default YAML string)
-    config, parser, sub_parsers = prepare_argument_parser("sge.yaml")
+        notify_pattern = re.compile(r"(?<!\S)-notify(?=\s|$)")
+        if not notify_pattern.search(qsub) and not notify_pattern.search(options):
+            options = f"-notify {options}" if options else "-notify"
 
-    args = parser.parse_args()
-    mode = args.mode + "-array" if getattr(args, "n_tasks", None) is not None else args.mode
+        return f"{qsub} {options}"
 
-    # Prepare the job script and arguments
-    job = config[mode].job.format(command=shlex.join(args.command), args=args)
-
-    if mode in ["cpu-array", "gpu-array"]:
-        log_filename_prefix = shlex.quote(str(args.log_filename.with_suffix("")))
-        job = f"""\
-for LOCAL_PROC_INDEX in {{1..{args.n_procs}}}; do
-    TASK_INDEX=$(( SGE_TASK_ID + {args.n_tasks_per_proc} * (LOCAL_PROC_INDEX - 1) ))
-
-    if [[ $TASK_INDEX -gt {args.n_tasks} ]]; then
-        break
-    fi
-
-    TASK_INDEX=$TASK_INDEX \\
-    TASK_STEPSIZE={args.n_tasks_per_proc} \\
-        {job} > {log_filename_prefix}.${{SGE_TASK_ID}}-${{LOCAL_PROC_INDEX}}.log 2>&1 &
-
-    pids[$LOCAL_PROC_INDEX]=$!
-done
-
-for i in "${{!pids[@]}}"; do
-    wait ${{pids[$i]}}
-done
-"""
-        job_log_filename = shlex.quote(str(args.log_filename.with_suffix(".$TASK_ID.log")))
-        job_status_filename: Path = args.log_filename.with_suffix(".${SGE_TASK_ID}.out")
-
-        status_filename_list = []
-        for array_idx in range(0, args.n_tasks, args.n_tasks_per_proc * args.n_procs):
-            status_filename_list.append(args.log_filename.with_suffix(f".{array_idx + 1}.out"))
-    else:
-        job_log_filename = shlex.quote(str(args.log_filename))
-        job_status_filename = args.log_filename.with_suffix(".out")
-
-        status_filename_list = [job_status_filename]
-
-    job_script = f"""\
+    def _render_script(self, command: str, log_filename: str, status_filename: Path) -> str:
+        return f"""\
 #! /bin/bash
 
 #$-S /bin/bash
 #$-j y
 #$-cwd
-#$-o {job_log_filename}
+#$-o {log_filename}
 
 set -eE -o pipefail
-trap 'echo $? > "{job_status_filename}"' ERR EXIT  # at error and exit
-trap 'echo 143 > "{job_status_filename}"' TERM  # at termination (by job scheduler)
-trap 'echo 140 > "{job_status_filename}"' USR2
+trap 'echo $? > "{status_filename}"' ERR EXIT  # at error and exit
+trap 'echo 143 > "{status_filename}"' TERM  # at termination (by job scheduler)
+trap 'echo 140 > "{status_filename}"' USR2
 
-{config.script_prologue}
+{self.config.script_prologue}
+{self.config[self.args.mode].get("script_prologue", "")}
 
-{job}
+{command}
 """
 
-    job_name = str(config.get("job_name", args.log_filename.with_suffix(""))).replace("/", "_").replace(" ", "_")
-    if job_name[:1].isdigit():
-        job_name = f"_{job_name}"
 
-    qsub = config.qsub.format(args=args, job_name=job_name)
-    qsub_args = config[mode].qsub_args.format(args=args)
-    qsub_args = _append_notify_option_if_needed(qsub, qsub_args)
-
-    # Create the job script file, remove old status files, and run the job
-    args.log_filename.parent.mkdir(exist_ok=True, parents=True)
-
-    job_filename: Path = args.log_filename.with_suffix(".sh")
-    with open(job_filename, "w") as f:
-        f.write(job_script)
-
-    for status_filename in status_filename_list:
-        status_filename.unlink(missing_ok=True)
-
-    subprocess.run(f"{qsub} {qsub_args} {shlex.quote(str(job_filename))}", shell=True, check=True)
-
-    for status_filename in status_filename_list:
-        while not status_filename.exists():
-            time.sleep(1.0)
-            if config.get("use_scandir", False):  # Refresh the file system if needed
-                os.scandir(status_filename.parent)
-
-        status = int(status_filename.read_text())
-        if status != 0:
-            raise RuntimeError(f"Job failed with {status} exit code.")
-        status_filename.unlink()
+main = SGEBackend.main
 
 
 if __name__ == "__main__":
