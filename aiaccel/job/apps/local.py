@@ -38,7 +38,8 @@ trap 'echo 143' TERM  # at termination (by job scheduler)
 trap 'kill 0' INT
 
 
-{self._script_prologue()}
+{self.config.script_prologue}
+{self.config[self.args.mode].get("script_prologue", "")}
 
 {command}
 """

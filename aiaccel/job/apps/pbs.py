@@ -36,7 +36,8 @@ if [ -n "$PBS_O_WORKDIR" ] && [ "$PBS_ENVIRONMENT" != "PBS_INTERACTIVE" ]; then
 fi
 
 
-{self._script_prologue()}
+{self.config.script_prologue}
+{self.config[self.args.mode].get("script_prologue", "")}
 
 {command}
 """
