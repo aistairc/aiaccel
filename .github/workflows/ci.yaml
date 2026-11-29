@@ -69,9 +69,26 @@ jobs:
         with:
           environments: gh-actions
 
+      - name: Restore scheduler build cache
+        if: matrix.scheduler != 'slurm'
+        id: scheduler-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/${{ matrix.scheduler }}.tar.gz
+          key: scheduler-ubuntu-24.04-${{ runner.arch }}-${{ matrix.scheduler }}-${{ hashFiles(format('tests/job/apps/setup/{0}.sh', matrix.scheduler)) }}
+
       - name: Setup ${{ matrix.scheduler }}
+        env:
+          SCHEDULER_CACHE_ARCHIVE: ${{ runner.temp }}/${{ matrix.scheduler }}.tar.gz
         run: |
           bash tests/job/apps/setup/${{ matrix.scheduler }}.sh
+
+      - name: Save scheduler build cache
+        if: matrix.scheduler != 'slurm' && steps.scheduler-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/${{ matrix.scheduler }}.tar.gz
+          key: ${{ steps.scheduler-cache.outputs.cache-primary-key }}
 
       - name: Run ${{ matrix.scheduler }} tests
         run: |

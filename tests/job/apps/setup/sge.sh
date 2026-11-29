@@ -18,15 +18,26 @@ sudo apt-get install -y \
   libxext-dev \
   pkgconf
 
-# Build
-git clone --depth 1 https://github.com/daimh/sge.git /tmp/sge
+# Build or restore
+CACHE_ARCHIVE="${SCHEDULER_CACHE_ARCHIVE:-}"
+if [ -n "${CACHE_ARCHIVE}" ] && [ -f "${CACHE_ARCHIVE}" ]; then
+  sudo tar -xzf "${CACHE_ARCHIVE}" -C /opt
+else
+  git init /tmp/sge
+  cd /tmp/sge
+  git fetch --depth 1 https://github.com/daimh/sge.git 61a6bde98b2e11ec12ff065c2b15ef39085e34a2
+  git checkout --detach FETCH_HEAD
 
-cd /tmp/sge
+  cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/opt/sge
 
-cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/opt/sge
+  cmake --build build -j"$(nproc)"
+  sudo cmake --install build
 
-cmake --build build -j"$(nproc)"
-sudo cmake --install build
+  if [ -n "${CACHE_ARCHIVE}" ]; then
+    sudo tar -czf "${CACHE_ARCHIVE}" -C /opt sge
+    sudo chown "$(id -u):$(id -g)" "${CACHE_ARCHIVE}"
+  fi
+fi
 
 # Configure
 SGE_HOSTNAME="sge"

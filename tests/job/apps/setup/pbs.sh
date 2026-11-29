@@ -33,16 +33,27 @@ sudo apt-get install -y \
   perl \
   sendmail-bin
 
-# Build
-git clone --depth 1 https://github.com/openpbs/openpbs.git /tmp/openpbs
+# Build or restore
+CACHE_ARCHIVE="${SCHEDULER_CACHE_ARCHIVE:-}"
+if [ -n "${CACHE_ARCHIVE}" ] && [ -f "${CACHE_ARCHIVE}" ]; then
+  sudo tar -xzf "${CACHE_ARCHIVE}" -C /opt
+else
+  git init /tmp/openpbs
+  cd /tmp/openpbs
+  git fetch --depth 1 https://github.com/openpbs/openpbs.git cd7ab5edaf03dcac2f1cb9e2f42d75eb117d468a
+  git checkout --detach FETCH_HEAD
 
-cd /tmp/openpbs
+  ./autogen.sh
+  PYTHON=/usr/bin/python3 ./configure --prefix=/opt/pbs
 
-./autogen.sh
-PYTHON=/usr/bin/python3 ./configure --prefix=/opt/pbs
+  make -j"$(nproc)"
+  sudo make install
 
-make -j"$(nproc)"
-sudo make install
+  if [ -n "${CACHE_ARCHIVE}" ]; then
+    sudo tar -czf "${CACHE_ARCHIVE}" -C /opt pbs
+    sudo chown "$(id -u):$(id -g)" "${CACHE_ARCHIVE}"
+  fi
+fi
 
 sudo /opt/pbs/libexec/pbs_postinstall
 
