@@ -1,56 +1,32 @@
-#! /usr/bin/env python3
-
-
 # Copyright (C) 2025 National Institute of Advanced Industrial Science and Technology (AIST)
 # SPDX-License-Identifier: MIT
 
 import logging
 from math import ceil
-from pathlib import Path
 import shlex
 import subprocess
 
-from aiaccel.job.apps import prepare_argument_parser
+from aiaccel.job.backends.shell_backend import ShellBackend
 
 logger = logging.getLogger(__name__)
 
 
-def main() -> None:
-    # Load configuration (from the default YAML string)
-    config, parser, sub_parsers = prepare_argument_parser("local.yaml")
+class LocalBackend(ShellBackend):
+    config_name = "local.yaml"
 
-    args = parser.parse_args()
-    mode = args.mode + "-array" if getattr(args, "n_tasks", None) is not None else args.mode
+    def _prepare_array_command(self, command: str) -> str:
+        if self.args.n_tasks is None or self.args.n_procs is None or self.args.n_tasks < 1 or self.args.n_procs < 1:
+            raise ValueError("Array task and process counts must be positive")
 
-    for key in ["walltime", "n_nodes", "n_tasks_per_proc"]:
-        if getattr(args, key, None) is not None:
-            logger.warning(f"Argument '{key}' is defined for compatibility and will not be used in aiaccel-job local.")
+        n_tasks_per_proc = ceil(self.args.n_tasks / self.args.n_procs)
 
-    # Prepare the job script and arguments
-    job = config[mode].job.format(command=shlex.join(args.command), args=args)
+        log = self.args.log_filename.with_suffix("")
+        command = f"{command} 2>&1 | tee {log}.${{LOCAL_PROC_INDEX}}.log"
 
-    if mode in ["cpu-array", "gpu-array"]:
-        n_tasks_per_proc = ceil(args.n_tasks / args.n_procs)
-        job = f"""\
-for LOCAL_PROC_INDEX in {{1..{args.n_procs}}}; do
-    TASK_INDEX=$(( 1 + {n_tasks_per_proc} * (LOCAL_PROC_INDEX - 1) ))
+        return self._generate_array_command(command, start_index="1", n_tasks_per_proc=n_tasks_per_proc)
 
-    if [[ $TASK_INDEX -gt {args.n_tasks} ]]; then
-        break
-    fi
-
-    TASK_INDEX=$TASK_INDEX \\
-    TASK_STEPSIZE={n_tasks_per_proc} \\
-        {job} 2>&1 | tee {args.log_filename.with_suffix("")}.${{LOCAL_PROC_INDEX}}.log &
-
-    pids[$LOCAL_PROC_INDEX]=$!
-done
-
-for i in "${{!pids[@]}}"; do
-    wait ${{pids[$i]}}
-done
-"""
-    job_script = f"""\
+    def _render_script(self, command: str) -> str:
+        return f"""\
 #! /bin/bash
 
 set -eE -o pipefail
@@ -59,20 +35,27 @@ trap 'echo 143' TERM  # at termination (by job scheduler)
 trap 'kill 0' INT
 
 (
-    {config.script_prologue}
+    {self.config.script_prologue}
 
-    {job}
-) 2>&1 | tee {args.log_filename}
+    {command}
+) 2>&1 | tee {shlex.quote(str(self.args.log_filename))}
 """
 
-    # Create the job script file, remove old status files, and run the job
-    args.log_filename.parent.mkdir(exist_ok=True, parents=True)
+    def run(self) -> None:
+        for key in ("walltime", "n_nodes", "n_tasks_per_proc"):
+            if getattr(self.args, key, None) is not None:
+                logger.warning(
+                    f"Argument '{key}' is defined for compatibility and will not be used in aiaccel-job local."
+                )
 
-    job_filename: Path = args.log_filename.with_suffix(".sh")
-    with open(job_filename, "w") as f:
-        f.write(job_script)
+        command = self._prepare_command()
+        script = self._render_script(command)
+        filename = self._write_job_script(script)
 
-    subprocess.run(["bash", str(job_filename)], check=True)
+        subprocess.run(["bash", str(filename)], check=True)
+
+
+main = LocalBackend.main
 
 
 if __name__ == "__main__":
