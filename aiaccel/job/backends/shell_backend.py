@@ -68,7 +68,8 @@ class ShellBackend(JobBackend[ShellArguments]):
         return cls(args, config)
 
     def _format_command(self) -> str:
-        return self.config[self.args.mode].job.format(command=shlex.join(self.args.command), args=self.args)
+        template = cast(str, self.config[self.args.mode].job)
+        return template.format(command=shlex.join(self.args.command), args=self.args)
 
     def _prepare_command(self) -> str:
         command = self._format_command()

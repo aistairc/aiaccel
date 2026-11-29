@@ -46,7 +46,9 @@ trap 'kill 0' INT
     def run(self) -> None:
         for key in ("walltime", "n_nodes", "n_tasks_per_proc"):
             if getattr(self.args, key, None) is not None:
-                logger.warning(f"Argument '{key}' is defined for compatibility and will not be used in aiaccel-job local.")
+                logger.warning(
+                    f"Argument '{key}' is defined for compatibility and will not be used in aiaccel-job local."
+                )
 
         command = self._prepare_command()
         script = self._render_script(command)
