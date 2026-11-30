@@ -33,16 +33,27 @@ sudo apt-get install -y \
   perl \
   sendmail-bin
 
-# Build
-git clone --depth 1 https://github.com/openpbs/openpbs.git /tmp/openpbs
+# Build or restore
+CACHE_ARCHIVE="${SCHEDULER_CACHE_ARCHIVE:-}"
+if [ -n "${CACHE_ARCHIVE}" ] && [ -f "${CACHE_ARCHIVE}" ]; then
+  sudo tar -xzf "${CACHE_ARCHIVE}" -C /opt
+else
+  git init /tmp/openpbs
+  cd /tmp/openpbs
+  git fetch --depth 1 https://github.com/openpbs/openpbs.git cd7ab5edaf03dcac2f1cb9e2f42d75eb117d468a
+  git checkout --detach FETCH_HEAD
 
-cd /tmp/openpbs
+  ./autogen.sh
+  PYTHON=/usr/bin/python3 ./configure --prefix=/opt/pbs
 
-./autogen.sh
-PYTHON=/usr/bin/python3 ./configure --prefix=/opt/pbs
+  make -j"$(nproc)"
+  sudo make install
 
-make -j"$(nproc)"
-sudo make install
+  if [ -n "${CACHE_ARCHIVE}" ]; then
+    sudo tar -czf "${CACHE_ARCHIVE}" -C /opt pbs
+    sudo chown "$(id -u):$(id -g)" "${CACHE_ARCHIVE}"
+  fi
+fi
 
 sudo /opt/pbs/libexec/pbs_postinstall
 
@@ -74,6 +85,10 @@ if [ "${ready}" != true ]; then
   sudo cat /var/spool/pbs/mom_logs/* || true
   exit 1
 fi
+
+# Shorten the scheduler's fallback interval for CI.
+sudo /opt/pbs/bin/qmgr -c 'set server scheduler_iteration = 1'
+sudo /opt/pbs/bin/qmgr -c 'list server scheduler_iteration'
 
 echo "/opt/pbs/bin" >> "$GITHUB_PATH"
 echo "/opt/pbs/sbin" >> "$GITHUB_PATH"

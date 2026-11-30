@@ -281,27 +281,23 @@ def apply_recursively(
         DictConfig | ListConfig: The modified configuration with the function applied.
     """
 
-    @wraps(func)
-    def _inner_fn(config: DictConfig | ListConfig) -> DictConfig | ListConfig:
+    def _inner_fn_recursive(config: DictConfig | ListConfig) -> DictConfig | ListConfig:
         config = func(config)
 
         if isinstance(config, DictConfig):
-            config = copy.deepcopy(config)
-
-            for key in config:
-                node = config._get_node(key)
-                if isinstance(node, (DictConfig, ListConfig)) and not node._is_interpolation():
-                    config[key] = _inner_fn(node)
-
+            for key, value in config.items_ex(resolve=False):
+                if isinstance(value, DictConfig | ListConfig):
+                    config[key] = _inner_fn_recursive(value)
         elif isinstance(config, ListConfig):
-            config = copy.deepcopy(config)
-
-            for index in range(len(config)):
-                node = config._get_node(index)
-                if isinstance(node, (DictConfig, ListConfig)) and not node._is_interpolation():
-                    config[index] = _inner_fn(node)
+            for ii, value in enumerate(config._iter_ex(resolve=False)):
+                if isinstance(value, DictConfig | ListConfig):
+                    config[ii] = _inner_fn_recursive(value)
 
         return config
+
+    @wraps(func)
+    def _inner_fn(config: DictConfig | ListConfig) -> DictConfig | ListConfig:
+        return _inner_fn_recursive(copy.deepcopy(config))
 
     return _inner_fn
 
@@ -327,7 +323,7 @@ def resolve_inherit(config: DictConfig | ListConfig) -> DictConfig | ListConfig:
         config.pop("_inherit_")
 
         for inherit_config in inherit_configs:
-            inherit_config = resolve_inherit(copy.deepcopy(inherit_config))
+            inherit_config = resolve_inherit(inherit_config)
             if isinstance(inherit_config, DictConfig):
                 config = oc.merge(inherit_config, config)
 
@@ -350,8 +346,6 @@ def pathlib2str_config(config: DictConfig | ListConfig) -> DictConfig | ListConf
         ListConfig | DictConfig: The modified configuration with `Path` objects replaced by strings.
 
     """
-
-    config = copy.deepcopy(config)
 
     if isinstance(config, DictConfig):
         for k, v in config.items():
