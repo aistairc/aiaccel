@@ -217,7 +217,7 @@ def merge_config_with_replace(
 ) -> DictConfig | ListConfig:
     base = copy.deepcopy(base)
 
-    def remove_replaced(dst: DictConfig, src: DictConfig) -> None:
+    def remove_replaced_node(dst: DictConfig, src: DictConfig) -> None:
         for key, value in src.items_ex(resolve=False):
             if not isinstance(value, DictConfig):
                 continue
@@ -225,13 +225,13 @@ def merge_config_with_replace(
             if value.get("_replace_", False) is True and key in dst:
                 del dst[key]
             elif key in dst and isinstance(base_node := dst._get_node(key), DictConfig):
-                remove_replaced(base_node, value)
+                remove_replaced_node(base_node, value)
 
     if isinstance(base, DictConfig) and isinstance(override, DictConfig):
         if override.get("_replace_", False) is True:
             base = oc.create({})
         else:
-            remove_replaced(base, override)
+            remove_replaced_node(base, override)
 
     return oc.merge(base, override)
 
