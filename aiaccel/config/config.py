@@ -174,41 +174,40 @@ def load_config(
         user_config(DictConfig | ListConfig) : The configuration without ``_base_``
     """
 
+    def _load_config(
+        config_filename: str | Path,
+        parent_config: dict[str, Any] | DictConfig | ListConfig | None = None,
+    ) -> DictConfig | ListConfig:
+        if not isinstance(config_filename, Path):
+            config_filename = Path(config_filename)
+
+        if not config_filename.is_absolute():
+            config_filename = Path.cwd() / config_filename
+
+        if parent_config is None:
+            parent_config = {}
+
+        config = merge_config_with_replace(oc.load(config_filename), oc.create(parent_config))
+
+        if isinstance(config, DictConfig) and "_base_" in config:
+            # Resolve _base_
+            base_paths = config["_base_"]
+
+            if not isinstance(base_paths, ListConfig):
+                base_paths = [base_paths]
+
+            config.pop("_base_")
+
+            for base_path in map(Path, base_paths):
+                if not base_path.is_absolute():
+                    base_path = config_filename.parent / base_path
+
+                config = _load_config(base_path, config)
+
+        return config
+
     config = _load_config(config_filename, parent_config)
     config = remove_replace(config)
-    return config
-
-
-def _load_config(
-    config_filename: str | Path,
-    parent_config: dict[str, Any] | DictConfig | ListConfig | None = None,
-) -> DictConfig | ListConfig:
-    if not isinstance(config_filename, Path):
-        config_filename = Path(config_filename)
-
-    if not config_filename.is_absolute():
-        config_filename = Path.cwd() / config_filename
-
-    if parent_config is None:
-        parent_config = {}
-
-    config = merge_config_with_replace(oc.load(config_filename), oc.create(parent_config))
-
-    if isinstance(config, DictConfig) and "_base_" in config:
-        # Resolve _base_
-        base_paths = config["_base_"]
-
-        if not isinstance(base_paths, ListConfig):
-            base_paths = [base_paths]
-
-        config.pop("_base_")
-
-        for base_path in map(Path, base_paths):
-            if not base_path.is_absolute():
-                base_path = config_filename.parent / base_path
-
-            config = _load_config(base_path, config)
-
     return config
 
 
