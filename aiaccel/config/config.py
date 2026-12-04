@@ -218,14 +218,29 @@ def merge_config_with_replace(
     base = copy.deepcopy(base)
 
     def remove_replaced_node(dst: DictConfig, src: DictConfig) -> None:
-        for key, value in src.items_ex(resolve=False):
-            if not isinstance(value, DictConfig):
+        for key, src_node in src.items_ex(resolve=False):
+            if key not in dst:
                 continue
 
-            if value.get("_replace_", False) is True and key in dst:
+            dst_node = dst._get_node(key)
+            assert dst_node is not None
+
+            # Try to resolve the destination node if it is an interpolation.
+            dst_node_resolved = dst_node._maybe_dereference_node()
+
+            # Recurse only into source mappings that are not interpolations.
+            if not isinstance(src_node, DictConfig) or src_node._is_interpolation():
+                continue
+
+            if src_node.get("_replace_", False) is True:
                 del dst[key]
-            elif key in dst and isinstance(base_node := dst._get_node(key), DictConfig):
-                remove_replaced_node(base_node, value)
+            elif isinstance(dst_node_resolved, DictConfig):
+                if dst_node._is_interpolation():
+                    # Replace the interpolation with a copy so recursion does not modify its target.
+                    dst[key] = copy.deepcopy(dst_node_resolved)
+                    dst_node_resolved = dst._get_node(key)
+                    assert isinstance(dst_node_resolved, DictConfig)
+                remove_replaced_node(dst_node_resolved, src_node)
 
     if isinstance(base, DictConfig) and isinstance(override, DictConfig):
         if override.get("_replace_", False) is True:
