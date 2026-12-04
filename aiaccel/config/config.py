@@ -160,6 +160,8 @@ def load_config(
     When the user specifies ``_base_``, the specified YAML file is loaded as the base,
     and the original configuration is merged with the base config.
     If the configuration specified in ``_base_`` also contains ``_base_``, the process is handled recursively.
+    If a mapping contains ``_replace_: true``, it replaces the corresponding
+    mapping in the base config instead of being merged with it.
 
     Args:
         config (Path): Path to the configuration
@@ -170,33 +172,82 @@ def load_config(
     Returns:
         merge_user_config (DictConfig): The merged configuration of the base config and the original config
         user_config(DictConfig | ListConfig) : The configuration without ``_base_``
-
     """
-    if not isinstance(config_filename, Path):
-        config_filename = Path(config_filename)
 
-    if not config_filename.is_absolute():
-        config_filename = Path.cwd() / config_filename
+    def _load_config(
+        config_filename: str | Path,
+        parent_config: dict[str, Any] | DictConfig | ListConfig | None = None,
+    ) -> DictConfig | ListConfig:
+        if not isinstance(config_filename, Path):
+            config_filename = Path(config_filename)
 
-    if parent_config is None:
-        parent_config = {}
+        if not config_filename.is_absolute():
+            config_filename = Path.cwd() / config_filename
 
-    config = oc.merge(oc.load(config_filename), parent_config)
+        if parent_config is None:
+            parent_config = {}
 
-    if isinstance(config, DictConfig) and "_base_" in config:
-        # process _base_
-        base_paths = config["_base_"]
-        if not isinstance(base_paths, ListConfig):
-            base_paths = [base_paths]
+        config = merge_config_with_replace(oc.load(config_filename), oc.create(parent_config))
 
-        config.pop("_base_")
-        for base_path in map(Path, base_paths):
-            if not base_path.is_absolute():
-                base_path = config_filename.parent / base_path
+        if isinstance(config, DictConfig) and "_base_" in config:
+            # Resolve _base_
+            base_paths = config["_base_"]
 
-            config = load_config(base_path, config)
+            if not isinstance(base_paths, ListConfig):
+                base_paths = [base_paths]
 
+            config.pop("_base_")
+
+            for base_path in map(Path, base_paths):
+                if not base_path.is_absolute():
+                    base_path = config_filename.parent / base_path
+
+                config = _load_config(base_path, config)
+
+        return config
+
+    config = _load_config(config_filename, parent_config)
+    config = remove_replace(config)
     return config
+
+
+def merge_config_with_replace(
+    base: DictConfig | ListConfig, override: DictConfig | ListConfig
+) -> DictConfig | ListConfig:
+    base = copy.deepcopy(base)
+
+    def remove_replaced_node(dst: DictConfig, src: DictConfig) -> None:
+        for key, src_node in src.items_ex(resolve=False):
+            if key not in dst:
+                continue
+
+            dst_node = dst._get_node(key)
+            assert dst_node is not None
+
+            # Try to resolve the destination node if it is an interpolation.
+            dst_node_resolved = dst_node._maybe_dereference_node()
+
+            # Recurse only into source mappings that are not interpolations.
+            if not isinstance(src_node, DictConfig) or src_node._is_interpolation():
+                continue
+
+            if src_node.get("_replace_", False) is True:
+                del dst[key]
+            elif isinstance(dst_node_resolved, DictConfig):
+                if dst_node._is_interpolation():
+                    # Replace the interpolation with a copy so recursion does not modify its target.
+                    dst[key] = copy.deepcopy(dst_node_resolved)
+                    dst_node_resolved = dst._get_node(key)
+                    assert isinstance(dst_node_resolved, DictConfig)
+                remove_replaced_node(dst_node_resolved, src_node)
+
+    if isinstance(base, DictConfig) and isinstance(override, DictConfig):
+        if override.get("_replace_", False) is True:
+            base = oc.create({})
+        else:
+            remove_replaced_node(base, override)
+
+    return oc.merge(base, override)
 
 
 def print_config(
@@ -318,5 +369,17 @@ def pathlib2str_config(config: DictConfig | ListConfig) -> DictConfig | ListConf
         for ii, value in enumerate(config):
             if isinstance(value, Path):
                 config[ii] = str(value)
+
+    return config
+
+
+@apply_recursively
+def remove_replace(config: DictConfig | ListConfig) -> DictConfig | ListConfig:
+    """Remove ``_replace_`` directives from the configuration."""
+
+    config = copy.deepcopy(config)
+
+    if isinstance(config, DictConfig) and "_replace_" in config:
+        del config["_replace_"]
 
     return config
