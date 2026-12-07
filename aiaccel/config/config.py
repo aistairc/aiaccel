@@ -228,12 +228,11 @@ def merge_config_with_replace(
             dst_node = dst._get_node(key)
             assert dst_node is not None
 
-            # Try to resolve the destination node if it is an interpolation.
-            dst_node_resolved = dst_node._maybe_dereference_node()
-
             if src_node.get("_replace_", False) is True:
                 del dst[key]
-            elif isinstance(dst_node_resolved, DictConfig):
+            elif isinstance(
+                dst_node_resolved := dst_node._maybe_dereference_node(), DictConfig
+            ):  # Try to resolve the destination node if it is an interpolation.
                 if dst_node._is_interpolation():
                     # Replace the interpolation with a copy so recursion does not modify its target.
                     dst[key] = copy.deepcopy(dst_node_resolved)
