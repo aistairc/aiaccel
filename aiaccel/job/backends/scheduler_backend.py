@@ -85,7 +85,12 @@ class SchedulerBackend(ShellBackend):
         script = self._render_script(command, log, status)
 
         script_filename = self.args.log_filename.with_suffix(".sh")
-        if self._is_skip_job_submission(script_filename, script, statuses):
+
+        has_same_job_script = script_filename.exists() and script_filename.read_text() == script
+        has_success_status_files = all(
+            status_filename.exists() and status_filename.read_text().strip() == "0" for status_filename in statuses
+        )
+        if has_same_job_script and has_success_status_files:
             print(
                 "A successfully completed .out file exists"
                 f"({[str(status_filename) for status_filename in statuses]}), "
@@ -107,11 +112,3 @@ class SchedulerBackend(ShellBackend):
         )
 
         self._wait_for_status_files(statuses)
-
-    def _is_skip_job_submission(self, script_filename: Path, script: str, status: list[Path]) -> bool:
-        """Return whether the current job submission can be skipped."""
-        has_same_job_script = script_filename.exists() and script_filename.read_text() == script
-        has_success_status_files = all(
-            status_filename.exists() and status_filename.read_text().strip() == "0" for status_filename in status
-        )
-        return has_same_job_script and has_success_status_files
