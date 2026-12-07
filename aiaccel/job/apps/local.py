@@ -1,6 +1,3 @@
-#! /usr/bin/env python3
-
-
 # Copyright (C) 2025 National Institute of Advanced Industrial Science and Technology (AIST)
 # SPDX-License-Identifier: MIT
 
@@ -66,6 +63,9 @@ trap 'exit $?' ERR EXIT  # at error and exit
 trap 'echo 143' TERM  # at termination (by job scheduler)
 trap 'kill 0' INT
 
+(
+{self.config.script_prologue}
+{self.config[self.args.mode].get("script_prologue", "")}
 
 {self.config.script_prologue}
 

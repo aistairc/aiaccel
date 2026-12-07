@@ -1,6 +1,3 @@
-#! /usr/bin/env python
-
-
 # Copyright (C) 2025 National Institute of Advanced Industrial Science and Technology (AIST)
 # SPDX-License-Identifier: MIT
 
@@ -63,6 +60,7 @@ done
         return f"""\
 #! /bin/bash
 
+#$-S /bin/bash
 #$-j y
 #$-cwd
 #$-o {self.job_log_filename}

@@ -13,7 +13,7 @@ jobs:
       matrix:
         os: ["ubuntu-22.04"]
         python-version: ["3.10"]
-        test_target: ["config", "hpo", "torch"]
+        test_target: ["config", "hpo", "modelbridge", "torch", "job/backends"]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -30,3 +30,68 @@ jobs:
             --cov-append \
             --cov-report=term-missing \
             tests/${{ matrix.test_target }}
+  ci-job-local:
+    name: CI (${{ matrix.os }}, job/local)
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: ["ubuntu-22.04"]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: prefix-dev/setup-pixi@v0.9.6
+        with:
+          environments: gh-actions
+      - name: Run pytest
+        run: |
+          pixi run -e gh-actions pytest -v \
+            --job-backend local \
+            tests/job/apps/test_common.py tests/job/apps/test_local.py
+  ci-job-scheduler:
+    name: CI (ubuntu-24.04, job/${{ matrix.scheduler }})
+    runs-on: ubuntu-24.04
+
+    strategy:
+      fail-fast: false
+      matrix:
+        scheduler:
+          - slurm
+          - pbs
+          - sge
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: prefix-dev/setup-pixi@v0.9.6
+        with:
+          environments: gh-actions
+
+      - name: Restore scheduler build cache
+        if: matrix.scheduler != 'slurm'
+        id: scheduler-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/${{ matrix.scheduler }}.tar.gz
+          key: scheduler-ubuntu-24.04-${{ runner.arch }}-${{ matrix.scheduler }}-${{ hashFiles(format('tests/job/apps/setup/{0}.sh', matrix.scheduler)) }}
+
+      - name: Setup ${{ matrix.scheduler }}
+        env:
+          SCHEDULER_CACHE_ARCHIVE: ${{ runner.temp }}/${{ matrix.scheduler }}.tar.gz
+        run: |
+          bash tests/job/apps/setup/${{ matrix.scheduler }}.sh
+
+      - name: Save scheduler build cache
+        if: matrix.scheduler != 'slurm' && steps.scheduler-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/${{ matrix.scheduler }}.tar.gz
+          key: ${{ steps.scheduler-cache.outputs.cache-primary-key }}
+
+      - name: Run ${{ matrix.scheduler }} tests
+        run: |
+          pixi run -e gh-actions pytest -s -v \
+            --job-backend ${{ matrix.scheduler }} \
+            tests/job/apps/test_common.py tests/job/apps/test_schedulers.py
