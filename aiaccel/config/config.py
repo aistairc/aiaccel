@@ -218,6 +218,10 @@ def merge_config_with_replace(
 
     def remove_replaced_node(dst: DictConfig, src: DictConfig) -> None:
         for key, src_node in src.items_ex(resolve=False):
+            # Recurse only into source mappings that are not interpolations.
+            if not isinstance(src_node, DictConfig) or src_node._is_interpolation():
+                continue
+
             if key not in dst:
                 continue
 
@@ -226,10 +230,6 @@ def merge_config_with_replace(
 
             # Try to resolve the destination node if it is an interpolation.
             dst_node_resolved = dst_node._maybe_dereference_node()
-
-            # Recurse only into source mappings that are not interpolations.
-            if not isinstance(src_node, DictConfig) or src_node._is_interpolation():
-                continue
 
             if src_node.get("_replace_", False) is True:
                 del dst[key]
