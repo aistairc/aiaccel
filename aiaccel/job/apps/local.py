@@ -3,58 +3,29 @@
 
 import logging
 from math import ceil
+import shlex
 import subprocess
 
-from aiaccel.job.apps import JobApp
+from aiaccel.job.backends.shell_backend import ShellBackend
 
 logger = logging.getLogger(__name__)
 
 
-class LocalJobApp(JobApp):
-    """Job application for running workloads directly on the local host."""
+class LocalBackend(ShellBackend):
+    config_name = "local.yaml"
 
-    def __init__(self) -> None:
-        super().__init__("local.yaml")
+    def _prepare_array_command(self, command: str) -> str:
+        if self.args.n_tasks is None or self.args.n_procs is None or self.args.n_tasks < 1 or self.args.n_procs < 1:
+            raise ValueError("Array task and process counts must be positive")
 
-        for key in ["walltime", "n_nodes", "n_tasks_per_proc"]:
-            if getattr(self.args, key, None) is not None:
-                logger.warning(
-                    f"Argument '{key}' is defined for compatibility and will not be used in aiaccel-job local."
-                )
-
-    def build_submit_command(self) -> tuple[str, str]:
-        """Build the command used to run a local job script."""
-        return ("bash", "")
-
-    def prepare_single_job_context(self) -> None:
-        """Prepare logging for a non-array local job."""
-        self.job = f"{self.job} 2>&1 | tee {self.args.log_filename}"
-
-    def prepare_array_job_context(self) -> None:
-        """Prepare process-splitting context for a local array-like job."""
         n_tasks_per_proc = ceil(self.args.n_tasks / self.args.n_procs)
-        self.job = f"""\
-for LOCAL_PROC_INDEX in {{1..{self.args.n_procs}}}; do
-    TASK_INDEX=$(( 1 + {n_tasks_per_proc} * (LOCAL_PROC_INDEX - 1) ))
 
-    if [[ $TASK_INDEX -gt {self.args.n_tasks} ]]; then
-        break
-    fi
+        log = shlex.quote(str(self.args.log_filename.with_suffix("")))
+        command = f"{command} 2>&1 | tee {log}.${{LOCAL_PROC_INDEX}}.log"
 
-    TASK_INDEX=$TASK_INDEX \\
-    TASK_STEPSIZE={n_tasks_per_proc} \\
-        {self.job} 2>&1 | tee {self.args.log_filename.with_suffix("")}.${{LOCAL_PROC_INDEX}}.log &
+        return self._generate_array_command(command, start_index="1", n_tasks_per_proc=n_tasks_per_proc)
 
-    pids[$LOCAL_PROC_INDEX]=$!
-done
-
-for i in "${{!pids[@]}}"; do
-    wait ${{pids[$i]}}
-done
-"""
-
-    def build_job_script(self) -> str:
-        """Build the shell script used for local execution."""
+    def _render_script(self, command: str) -> str:
         return f"""\
 #! /bin/bash
 
@@ -67,36 +38,25 @@ trap 'kill 0' INT
 {self.config.script_prologue}
 {self.config[self.args.mode].get("script_prologue", "")}
 
-{self.config.script_prologue}
-
-{self.job}
+{command}
+) 2>&1 | tee {shlex.quote(str(self.args.log_filename))}
 """
 
-    def run_job(self, job_script: str) -> None:
-        """Run the generated local job script.
+    def run(self) -> None:
+        for key in ("walltime", "n_nodes", "n_tasks_per_proc"):
+            if getattr(self.args, key, None) is not None:
+                logger.warning(
+                    f"Argument '{key}' is defined for compatibility and will not be used in aiaccel-job local."
+                )
 
-        Args:
-            job_script (str): Job script content to write and run.
-        """
-        submit_command, submit_args = self.build_submit_command()
-        log_filename = self.args.log_filename
-        job_filename = log_filename.with_suffix(".sh")
+        command = self._prepare_command()
+        script = self._render_script(command)
+        filename = self._write_job_script(script)
 
-        log_filename.parent.mkdir(exist_ok=True, parents=True)
-
-        with open(job_filename, "w") as f:
-            f.write(job_script)
-
-        subprocess.run(f"{submit_command} {submit_args} {job_filename}", shell=True, check=True)
-
-    def launch_job(self, job_script: str) -> None:
-        """Launch the local job script."""
-        self.run_job(job_script)
+        subprocess.run(["bash", str(filename)], check=True)
 
 
-def main() -> None:
-    """Run the local job application entry point."""
-    LocalJobApp().run()
+main = LocalBackend.main
 
 
 if __name__ == "__main__":

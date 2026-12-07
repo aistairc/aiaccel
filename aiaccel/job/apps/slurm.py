@@ -1,83 +1,44 @@
 # Copyright (C) 2025 National Institute of Advanced Industrial Science and Technology (AIST)
 # SPDX-License-Identifier: MIT
 
-from aiaccel.job.apps import SchedulerJobApp
+from pathlib import Path
+
+from aiaccel.job.backends.scheduler_backend import SchedulerBackend
 
 
-class SlurmJobApp(SchedulerJobApp):
-    """Job application for submitting scripts to a Slurm scheduler."""
+class SlurmBackend(SchedulerBackend):
+    config_name = "slurm.yaml"
+    array_index_var = "SLURM_ARRAY_TASK_ID"
+    array_log_suffix = ".%a.log"
 
-    def __init__(self) -> None:
-        super().__init__("slurm.yaml")
+    def _submit_command(self) -> str:
+        sbatch = self.config.sbatch.format(args=self.args)
+        options = self.config[self.args.mode].sbatch_args.format(args=self.args)
 
-    def build_submit_command(self) -> tuple[str, str]:
-        """Build the Slurm submission command."""
-        return (
-            self.config.sbatch.format(args=self.args),
-            self.config[self.mode].sbatch_args.format(args=self.args),
-        )
+        return f"{sbatch} {options}"
 
-    def prepare_single_job_context(self) -> None:
-        super().prepare_single_job_context()
-        self.job = f"""\
-{self.job} &
-wait "$!"
-"""
+    def _prepare_single_command(self, command: str) -> str:
+        return f'{command} &\nwait "$!"\n'
 
-    def prepare_array_job_context(self) -> None:
-        """Prepare Slurm-specific context for array jobs."""
-        self.job = f"""\
-for LOCAL_PROC_INDEX in {{1..{self.args.n_procs}}}; do
-    TASK_INDEX=$(( SLURM_ARRAY_TASK_ID + {self.args.n_tasks_per_proc} * (LOCAL_PROC_INDEX - 1) ))
-
-    if [[ $TASK_INDEX -gt {self.args.n_tasks} ]]; then
-        break
-    fi
-
-    TASK_INDEX=$TASK_INDEX \\
-    TASK_STEPSIZE={self.args.n_tasks_per_proc} \\
-        {self.job} > \\
-        {self.args.log_filename.with_suffix("")}.${{SLURM_ARRAY_TASK_ID}}-${{LOCAL_PROC_INDEX}}.log 2>&1 &
-
-    pids[$LOCAL_PROC_INDEX]=$!
-done
-
-for i in "${{!pids[@]}}"; do
-    wait ${{pids[$i]}}
-done
-"""
-        self.job_log_filename = self.args.log_filename.with_suffix(".%a.log").resolve()
-        self.job_status_filename = self.args.log_filename.with_suffix(".${SLURM_ARRAY_TASK_ID}.out").resolve()
-        self.status_filename_list = [
-            self.args.log_filename.with_suffix(f".{array_idx + 1}.out").resolve()
-            for array_idx in range(
-                0,
-                self.args.n_tasks,
-                self.args.n_tasks_per_proc * self.args.n_procs,
-            )
-        ]
-
-    def build_job_script(self) -> str:
-        """Build the Slurm job script."""
+    def _render_script(self, command: str, log_filename: str, status_filename: Path) -> str:
         return f"""\
 #! /bin/bash
-#SBATCH -o {self.job_log_filename}
+#SBATCH -o {log_filename}
 #SBATCH -t {self.args.walltime}
 
 set -eE -o pipefail
-trap 'echo $? > {self.job_status_filename}' ERR EXIT  # at error and exit
-trap 'echo 143 > {self.job_status_filename}' TERM  # at termination (by job scheduler)
+trap 'echo $? > "{status_filename}"' ERR EXIT  # at error and exit
+trap 'echo 143 > "{status_filename}"' TERM  # at termination (by job scheduler)
 
 
 {self.config.script_prologue}
+{self.config[self.args.mode].get("script_prologue", "")}
 
-{self.job}
+{command}
 """
 
 
-def main() -> None:
-    """Run the Slurm job application entry point."""
-    SlurmJobApp().run()
+main = SlurmBackend.main
 
 
 if __name__ == "__main__":

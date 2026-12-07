@@ -112,7 +112,6 @@ class SchedulerBackend(ShellBackend):
         """Return whether the current job submission can be skipped."""
         has_same_job_script = script_filename.exists() and script_filename.read_text() == script
         has_success_status_files = all(
-            status_filename.exists() and status_filename.read_text().strip() == "0"
-            for status_filename in status
+            status_filename.exists() and status_filename.read_text().strip() == "0" for status_filename in status
         )
         return has_same_job_script and has_success_status_files

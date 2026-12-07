@@ -1,84 +1,51 @@
 # Copyright (C) 2025 National Institute of Advanced Industrial Science and Technology (AIST)
 # SPDX-License-Identifier: MIT
 
-from aiaccel.job.apps import SchedulerJobApp
+from pathlib import Path
+import re
+
+from aiaccel.job.backends.scheduler_backend import SchedulerBackend
 
 
-class SgeJobApp(SchedulerJobApp):
-    """Job application for submitting scripts to an SGE scheduler."""
+class SGEBackend(SchedulerBackend):
+    config_name = "sge.yaml"
+    array_index_var = "SGE_TASK_ID"
+    array_log_suffix = ".$TASK_ID.log"
 
-    def __init__(self) -> None:
-        super().__init__("sge.yaml")
+    def _submit_command(self) -> str:
+        name = self._format_job_name(self.config.get("job_name", self.args.log_filename.with_suffix("")))
 
-    def build_submit_command(self) -> tuple[str, str]:
-        """Build the SGE submission command."""
+        qsub = self.config.qsub.format(args=self.args, job_name=name)
+        options = self.config[self.args.mode].qsub_args.format(args=self.args)
 
-        job_name = str(self.config.get("job_name", self.args.log_filename.with_suffix("")))
-        if job_name[:1].isdigit():
-            job_name = f"_{job_name}"
+        notify_pattern = re.compile(r"(?<!\S)-notify(?=\s|$)")
+        if not notify_pattern.search(qsub) and not notify_pattern.search(options):
+            options = f"-notify {options}" if options else "-notify"
 
-        return (
-            self.config.qsub.format(args=self.args, job_name=job_name),
-            self.config[self.mode].qsub_args.format(args=self.args),
-        )
+        return f"{qsub} {options}"
 
-    def prepare_array_job_context(self) -> None:
-        """Prepare SGE-specific context for array jobs."""
-        self.job = f"""\
-for LOCAL_PROC_INDEX in {{1..{self.args.n_procs}}}; do
-    TASK_INDEX=$(( SGE_TASK_ID + {self.args.n_tasks_per_proc} * (LOCAL_PROC_INDEX - 1) ))
-
-    if [[ $TASK_INDEX -gt {self.args.n_tasks} ]]; then
-        break
-    fi
-
-    TASK_INDEX=$TASK_INDEX \\
-    TASK_STEPSIZE={self.args.n_tasks_per_proc} \\
-        {self.job} > \\
-        {self.args.log_filename.with_suffix("")}.${{SGE_TASK_ID}}-${{LOCAL_PROC_INDEX}}.log 2>&1 &
-
-    pids[$LOCAL_PROC_INDEX]=$!
-done
-
-for i in "${{!pids[@]}}"; do
-    wait ${{pids[$i]}}
-done
-"""
-        self.job_log_filename = self.args.log_filename.with_suffix(".$TASK_ID.log").resolve()
-        self.job_status_filename = self.args.log_filename.with_suffix(".${SGE_TASK_ID}.out").resolve()
-        self.status_filename_list = [
-            self.args.log_filename.with_suffix(f".{array_idx + 1}.out").resolve()
-            for array_idx in range(
-                0,
-                self.args.n_tasks,
-                self.args.n_tasks_per_proc * self.args.n_procs,
-            )
-        ]
-
-    def build_job_script(self) -> str:
-        """Build the SGE job script."""
+    def _render_script(self, command: str, log_filename: str, status_filename: Path) -> str:
         return f"""\
 #! /bin/bash
 
 #$-S /bin/bash
 #$-j y
 #$-cwd
-#$-o {self.job_log_filename}
+#$-o {log_filename}
 
 set -eE -o pipefail
-trap 'echo $? > {self.job_status_filename}' ERR EXIT  # at error and exit
-trap 'echo 143 > {self.job_status_filename}' TERM  # at termination (by job scheduler)
-
+trap 'echo $? > "{status_filename}"' ERR EXIT  # at error and exit
+trap 'echo 143 > "{status_filename}"' TERM  # at termination (by job scheduler)
+trap 'echo 140 > "{status_filename}"' USR2
 
 {self.config.script_prologue}
+{self.config[self.args.mode].get("script_prologue", "")}
 
-{self.job}
+{command}
 """
 
 
-def main() -> None:
-    """Run the SGE job application entry point."""
-    SgeJobApp().run()
+main = SGEBackend.main
 
 
 if __name__ == "__main__":

@@ -1,67 +1,35 @@
 # Copyright (C) 2025 National Institute of Advanced Industrial Science and Technology (AIST)
 # SPDX-License-Identifier: MIT
 
-from aiaccel.job.apps import SchedulerJobApp
+from pathlib import Path
+
+from aiaccel.job.backends.scheduler_backend import SchedulerBackend
 
 
-class PbsJobApp(SchedulerJobApp):
-    """Job application for submitting scripts to a PBS scheduler."""
+class PBSBackend(SchedulerBackend):
+    config_name = "pbs.yaml"
+    array_index_var = "PBS_ARRAY_INDEX"
+    array_log_suffix = ".^array_index^.log"
 
-    def __init__(self) -> None:
-        super().__init__("pbs.yaml")
+    def _submit_command(self) -> str:
+        name = self._format_job_name(self.config.get("job_name", self.args.log_filename.with_suffix("")))
 
-    def build_submit_command(self) -> tuple[str, str]:
-        """Build the PBS submission command."""
-        return (
-            self.config.qsub.format(args=self.args),
-            self.config[self.mode].qsub_args.format(args=self.args),
-        )
+        qsub = self.config.qsub.format(args=self.args, job_name=name)
+        options = self.config[self.args.mode].qsub_args.format(args=self.args)
 
-    def prepare_array_job_context(self) -> None:
-        """Prepare PBS-specific context for array jobs."""
-        self.job = f"""\
-for LOCAL_PROC_INDEX in {{1..{self.args.n_procs}}}; do
-    TASK_INDEX=$(( PBS_ARRAY_INDEX + {self.args.n_tasks_per_proc} * (LOCAL_PROC_INDEX - 1) ))
+        return f"{qsub} {options}"
 
-    if [[ $TASK_INDEX -gt {self.args.n_tasks} ]]; then
-        break
-    fi
-
-    TASK_INDEX=$TASK_INDEX \\
-    TASK_STEPSIZE={self.args.n_tasks_per_proc} \\
-        {self.job} > \\
-        {self.args.log_filename.with_suffix("")}.${{PBS_ARRAY_INDEX}}-${{LOCAL_PROC_INDEX}}.log 2>&1 &
-
-    pids[$LOCAL_PROC_INDEX]=$!
-done
-
-for i in "${{!pids[@]}}"; do
-    wait ${{pids[$i]}}
-done
-"""
-        self.job_log_filename = self.args.log_filename.with_suffix(".^array_index^.log").resolve()
-        self.job_status_filename = self.args.log_filename.with_suffix(".${PBS_ARRAY_INDEX}.out").resolve()
-        self.status_filename_list = [
-            self.args.log_filename.with_suffix(f".{array_idx + 1}.out").resolve()
-            for array_idx in range(
-                0,
-                self.args.n_tasks,
-                self.args.n_tasks_per_proc * self.args.n_procs,
-            )
-        ]
-
-    def build_job_script(self) -> str:
-        """Build the PBS job script."""
+    def _render_script(self, command: str, log_filename: str, status_filename: Path) -> str:
         return f"""\
 #! /bin/bash
 
 #PBS -j oe
 #PBS -k oed
-#PBS -o {self.job_log_filename}
+#PBS -o {log_filename}
 
 set -eE -o pipefail
-trap 'echo $? > {self.job_status_filename}' ERR EXIT  # at error and exit
-trap 'echo 143 > {self.job_status_filename}' TERM  # at termination (by job scheduler)
+trap 'echo $? > "{status_filename}"' ERR EXIT  # at error and exit
+trap 'echo 143 > "{status_filename}"' TERM  # at termination (by job scheduler)
 
 if [ -n "$PBS_O_WORKDIR" ] && [ "$PBS_ENVIRONMENT" != "PBS_INTERACTIVE" ]; then
     cd $PBS_O_WORKDIR
@@ -69,14 +37,13 @@ fi
 
 
 {self.config.script_prologue}
+{self.config[self.args.mode].get("script_prologue", "")}
 
-{self.job}
+{command}
 """
 
 
-def main() -> None:
-    """Run the PBS job application entry point."""
-    PbsJobApp().run()
+main = PBSBackend.main
 
 
 if __name__ == "__main__":
