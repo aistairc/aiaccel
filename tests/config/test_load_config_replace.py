@@ -8,7 +8,7 @@ from omegaconf import OmegaConf as oc  # noqa: N813
 from aiaccel.config.config import load_config
 
 
-def test_replace_config_with_multiple_bases(tmp_path: Path) -> None:
+def test_replace_with_multiple_bases(tmp_path: Path) -> None:
     base1_config = """
 x:
   base1_only: 1
@@ -46,7 +46,7 @@ x:
     assert config == oc.create(merged_config)
 
 
-def test_replace_config_nested(tmp_path: Path) -> None:
+def test_replace_nested(tmp_path: Path) -> None:
     """Nested _replace_ replaces only the specified mapping."""
     base_config = """
 outer:
@@ -83,7 +83,7 @@ outer:
     assert config == oc.create(merged_config)
 
 
-def test_replace_in_later_base_discards_earlier_base(tmp_path: Path) -> None:
+def test_replace_second_base_with_first_base(tmp_path: Path) -> None:
     base1_config = """
 x:
   _replace_: true
@@ -148,7 +148,7 @@ x:
     assert config == oc.create(merged_config)
 
 
-def test_replace_config_with_recursive_base(tmp_path: Path) -> None:
+def test_replace_with_recursive_base(tmp_path: Path) -> None:
     """_replace_ works when _base_ is recursively defined."""
     grand_base_config = """
 hogehoge:
@@ -189,7 +189,7 @@ hogehoge:
     assert config == oc.create(merged_config)
 
 
-def test_replace_config_with_interpolation(tmp_path: Path) -> None:
+def test_replace_with_interpolation(tmp_path: Path) -> None:
     """DictConfig interpolation is not treated as a concrete child mapping."""
     base_config = """
 source:
@@ -238,7 +238,7 @@ alias: ${source}
     assert config.alias == expected.alias
 
 
-def test_replace_config_at_root(tmp_path: Path) -> None:
+def test_replace_at_root(tmp_path: Path) -> None:
     """Top-level _replace_ replaces the entire base configuration."""
     base_config = """
 arg3: base
@@ -353,7 +353,7 @@ x:
     assert config == oc.create(merged_config)
 
 
-def test_replace_config_false(tmp_path: Path) -> None:
+def test_replace_false(tmp_path: Path) -> None:
     base_config = """
 x:
   base_only: 1
@@ -383,7 +383,7 @@ x:
     assert config == oc.create(merged_config)
 
 
-def test_replace_config_with_parent_config(tmp_path: Path) -> None:
+def test_replace_with_parent_config(tmp_path: Path) -> None:
     base_config = """
 model:
   name: resnet
@@ -404,12 +404,18 @@ model:
   name: custom
 """.lstrip()
 
-    parent_config = {"model": {"_replace_": True, "name": "custom"}}
+    parent_config = """
+model:
+    _replace_: true
+    name: custom
+""".lstrip()
 
     base_path = tmp_path / "base.yaml"
     base_path.write_text(base_config)
     config_path = tmp_path / "config.yaml"
     config_path.write_text(override_config)
+
+    parent_config = oc.create(parent_config)
 
     config = load_config(config_path, parent_config=parent_config)
 
