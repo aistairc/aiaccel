@@ -11,12 +11,12 @@ from aiaccel.config.config import load_config
 def test_replace_config_with_multiple_bases(tmp_path: Path) -> None:
     base1_config = """
 x:
-  a: 1
+  base1_only: 1
 """.lstrip()
 
     base2_config = """
 x:
-  b: 2
+  base2_only: 2
 """.lstrip()
 
     override_config = """
@@ -26,12 +26,12 @@ _base_:
 
 x:
   _replace_: true
-  c: 3
+  override_only: 3
 """.lstrip()
 
     merged_config = """
 x:
-  c: 3
+  override_only: 3
 """.lstrip()
 
     base1_path = tmp_path / "base1.yaml"
@@ -52,7 +52,7 @@ def test_replace_config_nested(tmp_path: Path) -> None:
 outer:
   keep: base
   inner:
-    arg3: zzz
+    arg3: base
 """.lstrip()
 
     override_config = """
@@ -61,16 +61,16 @@ _base_: base.yaml
 outer:
   inner:
     _replace_: true
-    arg1: xxx
-    arg2: yyy
+    arg1: override_1
+    arg2: override_2
 """.lstrip()
 
     merged_config = """
 outer:
   keep: base
   inner:
-    arg1: xxx
-    arg2: yyy
+    arg1: override_1
+    arg2: override_2
 """.lstrip()
 
     base_path = tmp_path / "base.yaml"
@@ -87,12 +87,12 @@ def test_replace_in_later_base_discards_earlier_base(tmp_path: Path) -> None:
     base1_config = """
 x:
   _replace_: true
-  a: 1
+  base1_only: 1
 """.lstrip()
 
     base2_config = """
 x:
-  b: 2
+  base2_only: 2
 """.lstrip()
 
     override_config = """
@@ -103,7 +103,7 @@ _base_:
 
     merged_config = """
 x:
-  a: 1
+  base1_only: 1
 """.lstrip()
 
     base1_path = tmp_path / "base1.yaml"
@@ -122,20 +122,20 @@ def test_replace_in_leaf_base_is_consumed(tmp_path: Path) -> None:
     base_config = """
 x:
   _replace_: true
-  a: 1
+  base_only: 1
 """.lstrip()
 
     override_config = """
 _base_: base.yaml
 
 x:
-  b: 2
+  override_only: 2
 """.lstrip()
 
     merged_config = """
 x:
-  a: 1
-  b: 2
+  base_only: 1
+  override_only: 2
 """.lstrip()
 
     base_path = tmp_path / "base.yaml"
@@ -152,14 +152,14 @@ def test_replace_config_with_recursive_base(tmp_path: Path) -> None:
     """_replace_ works when _base_ is recursively defined."""
     grand_base_config = """
 hogehoge:
-  arg3: zzz
+  arg3: grand_base
 """.lstrip()
 
     base_config = """
 _base_: grand_base.yaml
 
 hogehoge:
-  arg4: aaa
+  arg4: base
 """.lstrip()
 
     override_config = """
@@ -167,14 +167,14 @@ _base_: base.yaml
 
 hogehoge:
   _replace_: true
-  arg1: xxx
-  arg2: yyy
+  arg1: override_1
+  arg2: override_2
 """.lstrip()
 
     merged_config = """
 hogehoge:
-  arg1: xxx
-  arg2: yyy
+  arg1: override_1
+  arg2: override_2
 """.lstrip()
 
     grand_base_path = tmp_path / "grand_base.yaml"
@@ -193,7 +193,7 @@ def test_replace_config_with_interpolation(tmp_path: Path) -> None:
     """DictConfig interpolation is not treated as a concrete child mapping."""
     base_config = """
 source:
-  arg3: zzz
+  arg3: base
 
 alias:
   base_only: value
@@ -204,14 +204,14 @@ _base_: base.yaml
 
 source:
   _replace_: true
-  arg1: xxx
+  arg1: override
 
 alias: ${source}
 """.lstrip()
 
     merged_config = """
 source:
-  arg1: xxx
+  arg1: override
 alias: ${source}
 """.lstrip()
 
@@ -241,7 +241,7 @@ alias: ${source}
 def test_replace_config_at_root(tmp_path: Path) -> None:
     """Top-level _replace_ replaces the entire base configuration."""
     base_config = """
-arg3: zzz
+arg3: base
 
 nested:
   value: base
@@ -251,13 +251,13 @@ nested:
 _base_: base.yaml
 _replace_: true
 
-arg1: xxx
-arg2: yyy
+arg1: override_1
+arg2: override_2
 """.lstrip()
 
     merged_config = """
-arg1: xxx
-arg2: yyy
+arg1: override_1
+arg2: override_2
 """.lstrip()
 
     base_path = tmp_path / "base.yaml"
@@ -273,7 +273,7 @@ arg2: yyy
 def test_replace_in_intermediate_base(tmp_path: Path) -> None:
     grand_base_config = """
 x:
-  a: 1
+  grand_base_only: 1
 """.lstrip()
 
     base_config = """
@@ -281,20 +281,20 @@ _base_: grand_base.yaml
 
 x:
   _replace_: true
-  b: 2
+  base_only: 2
 """.lstrip()
 
     override_config = """
 _base_: base.yaml
 
 x:
-  c: 3
+  override_only: 3
 """.lstrip()
 
     merged_config = """
 x:
-  b: 2
-  c: 3
+  base_only: 2
+  override_only: 3
 """.lstrip()
 
     grand_base_path = tmp_path / "grand_base.yaml"
@@ -312,18 +312,18 @@ x:
 def test_replace_in_lower_priority_base(tmp_path: Path) -> None:
     base1_config = """
 x:
-  a: 1
+  base1_only: 1
 """.lstrip()
 
     base2_config = """
 x:
   _replace_: true
-  b: 2
+  base2_only: 2
 """.lstrip()
 
     base3_config = """
 x:
-  c: 3
+  base3_only: 3
 """.lstrip()
 
     override_config = """
@@ -335,8 +335,8 @@ _base_:
 
     merged_config = """
 x:
-  a: 1
-  b: 2
+  base1_only: 1
+  base2_only: 2
 """.lstrip()
 
     base1_path = tmp_path / "base1.yaml"
@@ -356,7 +356,7 @@ x:
 def test_replace_config_false(tmp_path: Path) -> None:
     base_config = """
 x:
-  a: 1
+  base_only: 1
 """.lstrip()
 
     override_config = """
@@ -364,13 +364,13 @@ _base_: base.yaml
 
 x:
   _replace_: false
-  b: 2
+  override_only: 2
 """.lstrip()
 
     merged_config = """
 x:
-  a: 1
-  b: 2
+  base_only: 1
+  override_only: 2
 """.lstrip()
 
     base_path = tmp_path / "base.yaml"
