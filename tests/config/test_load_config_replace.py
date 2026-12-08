@@ -415,9 +415,7 @@ model:
     config_path = tmp_path / "config.yaml"
     config_path.write_text(override_config)
 
-    parent_config = oc.create(parent_config)
-
-    config = load_config(config_path, parent_config=parent_config)
+    config = load_config(config_path, parent_config=oc.create(parent_config))
 
     assert config == oc.create(merged_config)
 
