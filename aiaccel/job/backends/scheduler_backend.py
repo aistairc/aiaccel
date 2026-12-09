@@ -84,7 +84,7 @@ class SchedulerBackend(ShellBackend):
         command = self._prepare_command()
         script = self._render_script(command, log, status)
 
-        script_filename = self.args.log_filename.with_suffix(".sh")
+        script_filename = self._job_script_path()
 
         has_same_job_script = script_filename.exists() and script_filename.read_text() == script
         has_success_status_files = all(
@@ -100,7 +100,7 @@ class SchedulerBackend(ShellBackend):
                 status_filename.unlink(missing_ok=True)
             return
 
-        script_filename = self._write_job_script(script)
+        self._write_job_script(script, script_filename)
 
         for status_filename in statuses:
             status_filename.unlink(missing_ok=True)
