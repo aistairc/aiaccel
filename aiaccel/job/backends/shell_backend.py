@@ -111,10 +111,9 @@ for i in "${{!pids[@]}}"; do
 done
 """
 
-    def _write_job_script(self, script: str) -> Path:
-        self.args.log_filename.parent.mkdir(exist_ok=True, parents=True)
+    def _job_script_path(self) -> Path:
+        return self.args.log_filename.with_suffix(".sh")
 
-        script_filename = self.args.log_filename.with_suffix(".sh")
+    def _write_job_script(self, script: str, script_filename: Path) -> None:
+        script_filename.parent.mkdir(exist_ok=True, parents=True)
         script_filename.write_text(script)
-
-        return script_filename
