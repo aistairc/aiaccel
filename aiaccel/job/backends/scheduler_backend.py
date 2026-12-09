@@ -100,10 +100,10 @@ class SchedulerBackend(ShellBackend):
                 status_filename.unlink(missing_ok=True)
             return
 
-        self._write_job_script(script, script_filename)
-
         for status_filename in statuses:
             status_filename.unlink(missing_ok=True)
+
+        self._write_job_script(script, script_filename)
 
         subprocess.run(
             f"{self._submit_command()} {shlex.quote(str(script_filename))}",
