@@ -15,7 +15,7 @@ from torch import nn
 
 from huggingface_hub import snapshot_download
 
-from aiaccel.config import prepare_config
+from aiaccel.config import load_config
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +72,7 @@ def load_checkpoint(
     if task_options:
         overwrite_config = oc.merge(overwrite_config if overwrite_config is not None else {}, {"task": task_options})
 
-    config = prepare_config(model_path / config_name, overwrite_config=overwrite_config)
+    config = load_config(model_path / config_name, cli_overrides=overwrite_config)
     config.task._target_ += ".load_from_checkpoint"
 
     checkpoint_path = get_checkpoint_path(model_path, config.checkpoint_filename)
