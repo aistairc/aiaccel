@@ -380,7 +380,7 @@ def pathlib2str_config(config: DictConfig | ListConfig) -> DictConfig | ListConf
     """
 
     if isinstance(config, DictConfig):
-        for k, v in config.items():
+        for k, v in config.items_ex(resolve=False):
             if isinstance(v, Path):
                 config[k] = str(v)
     elif isinstance(config, ListConfig):
