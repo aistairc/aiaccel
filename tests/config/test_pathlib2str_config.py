@@ -29,3 +29,16 @@ def test_pathlib2str_config(
 
     assert dst_conf == expected_conf
     assert src_conf == original_conf
+
+
+def test_pathlib2str_config_preserves_input() -> None:
+    source = oc.create({"nested": [{"path": Path("data/file.txt")}], "unresolved": "${missing}"})
+
+    result = pathlib2str_config(source)
+
+    assert isinstance(source.nested[0].path, Path)
+    assert result.nested[0].path == "data/file.txt"
+    assert oc.to_container(result, resolve=False) == {
+        "nested": [{"path": "data/file.txt"}],
+        "unresolved": "${missing}",
+    }
