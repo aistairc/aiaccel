@@ -17,6 +17,7 @@ from torch.utils.data import DataLoader, TensorDataset
 
 import lightning as lt
 from lightning.pytorch.strategies import DDPStrategy
+
 import pytest
 
 from aiaccel.torch.lightning.callbacks import RankSeedCallback

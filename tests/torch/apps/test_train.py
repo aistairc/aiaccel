@@ -8,6 +8,7 @@ from unittest.mock import Mock
 from omegaconf import OmegaConf as oc  # noqa: N813
 
 import lightning as lt
+
 import pytest
 
 from aiaccel.torch.apps import train
