@@ -37,7 +37,8 @@ class SeedProbe(lt.LightningModule):
     def training_step(self, batch: list[torch.Tensor], batch_idx: int) -> torch.Tensor:
         indices = batch[0]
         self.indices.extend(indices.tolist())
-        return self.layer(indices.float().unsqueeze(1)).square().mean()
+        output: torch.Tensor = self.layer(indices.float().unsqueeze(1))
+        return output.square().mean()
 
     def on_train_epoch_end(self) -> None:
         self.epochs.append(self.indices)
