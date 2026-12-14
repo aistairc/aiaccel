@@ -125,7 +125,8 @@ no custom worker initialization function is supplied.
     - **2026.5.0 through 2026.11.1:** the CLI passed ``seed + rank`` to
       ``lightning.seed_everything`` (equivalent to ``legacy``).
     - **Next release:** ``seed_mode`` is introduced, defaulting to ``per_rank``.
-      The effective mode is recorded in ``merged_config.yaml`` when ``seed`` is set.
+      Specify ``seed_mode`` explicitly to record it in ``merged_config.yaml``;
+      an omitted mode uses the default for the installed version.
 
     These modes reproduce the corresponding seeding policy, not necessarily
     identical results across different versions of aiaccel, Lightning or PyTorch.

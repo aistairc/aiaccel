@@ -13,15 +13,15 @@ from aiaccel.torch.lightning.callbacks import RankSeedCallback
 
 
 @pytest.mark.parametrize(
-    ("mode", "expected_mode", "expected_seed", "add_callback"),
+    ("mode", "expected_seed", "add_callback"),
     [
-        (None, "per_rank", 42, True),
-        ("per_rank", "per_rank", 42, True),
-        ("shared", "shared", 42, False),
-        ("legacy", "legacy", 42, False),
+        (None, 42, True),
+        ("per_rank", 42, True),
+        ("shared", 42, False),
+        ("legacy", 42, False),
     ],
 )
-def test_seed_mode(tmp_path, monkeypatch, mode, expected_mode, expected_seed, add_callback) -> None:
+def test_seed_mode(tmp_path, monkeypatch, mode, expected_seed, add_callback) -> None:
     config = oc.create({"seed": 42, "trainer": {}, "task": {}, "datamodule": {}})
     if mode is not None:
         config.seed_mode = mode
@@ -41,7 +41,11 @@ def test_seed_mode(tmp_path, monkeypatch, mode, expected_mode, expected_seed, ad
     train.main()
 
     seed_everything.assert_called_once_with(expected_seed, workers=True)
-    assert oc.load(tmp_path / "merged_config.yaml").seed_mode == expected_mode
+    saved_config = oc.load(tmp_path / "merged_config.yaml")
+    if mode is None:
+        assert "seed_mode" not in saved_config
+    else:
+        assert saved_config.seed_mode == mode
     assert len(trainer.callbacks) == int(add_callback)
     if add_callback:
         assert isinstance(trainer.callbacks[0], RankSeedCallback)
