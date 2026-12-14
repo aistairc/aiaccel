@@ -48,16 +48,7 @@ Internally, ``aiaccel-torch train`` is roughly equivalent to the following:
     )
     print_git_status(collect_git_status_from_config(config))
 
-    if "seed" in config:
-        seed = config.seed
-        if config.get("seed_mode", "per_rank") == "legacy":
-            seed += get_rank()
-        lt.seed_everything(seed, workers=True)
-
     trainer = instantiate(config.trainer)
-    if "seed" in config and config.get("seed_mode", "per_rank") == "per_rank":
-        if not any(isinstance(callback, RankSeedCallback) for callback in trainer.callbacks):
-            trainer.callbacks.append(RankSeedCallback(config.seed))
     trainer.fit(
         model=instantiate(config.task),
         datamodule=instantiate(config.datamodule),
@@ -72,69 +63,19 @@ workflow shown in :doc:`config`.
 Random seeds and DDP
 ====================
 
-Set the top-level ``seed`` to enable Lightning's seeding. The optional ``seed_mode``
-controls the seeding policy:
+Set the top-level ``seed`` option (e.g., ``seed: 42``) to enable seeding.
 
-.. code-block:: yaml
+.. versionchanged:: 2026.5.0
+    The CLI started using ``seed + rank`` instead of the common seed used since
+    version 2025.12.1.
 
-    seed: 42
-    seed_mode: per_rank
+.. versionchanged:: Unreleased
+    The new ``seed_mode`` option controls seeding in DDP:
 
-.. list-table::
-    :header-rows: 1
-    :widths: 20 40 40
-
-    * - Mode
-      - Lightning global seed / automatic sampler seed
-      - Process RNGs
-    * - ``per_rank`` (default)
-      - Shared across ranks
-      - Rank-specific in multi-process DDP, set at ``on_fit_start``
-    * - ``shared``
-      - Shared across ranks
-      - Initially seeded identically, as in standard Lightning
-    * - ``legacy``
-      - Base seed plus rank
-      - Base seed plus rank at CLI initialization (previous aiaccel behavior)
-
-In ``per_rank`` mode, the CLI automatically adds
-:class:`~aiaccel.torch.lightning.callbacks.RankSeedCallback` unless a callback of
-that type (or a subclass) is already registered with the Trainer. The callback
-reseeds Python, NumPy and PyTorch RNGs with ``(seed + global_rank) % 2**32``
-after DDP initialization, without changing ``PL_GLOBAL_SEED``. Model and
-DataModule setup before this hook use the shared seed. The callback is a no-op
-for single-process training and strategies other than DDP.
-
-The automatic ``DistributedSampler`` requires a common seed across ranks to avoid
-unintended duplicate and missing samples when shuffling. Lightning also seeds
-DataLoader workers separately by rank and worker ID when ``workers=True`` and
-no custom worker initialization function is supplied.
-
-.. warning::
-
-    ``legacy`` is provided only to reproduce previous seeding behavior. With
-    Lightning's automatic shuffled DistributedSampler it may duplicate or omit
-    samples beyond normal sampler padding. Use ``per_rank`` or ``shared`` for new runs.
-
-.. note::
-
-    Seeding behavior by release:
-
-    - **2025.12.1 to 2026.4.0:** ``seed`` was passed directly to
-      ``lightning.seed_everything`` on every rank (equivalent to ``shared``).
-    - **2026.5.0 through 2026.11.1:** the CLI passed ``seed + rank`` to
-      ``lightning.seed_everything`` (equivalent to ``legacy``).
-    - **Next release:** ``seed_mode`` is introduced, defaulting to ``per_rank``.
-      Specify ``seed_mode`` explicitly to record it in ``merged_config.yaml``;
-      an omitted mode uses the default for the installed version.
-
-    These modes reproduce the corresponding seeding policy, not necessarily
-    identical results across different versions of aiaccel, Lightning or PyTorch.
-
-If ``seed`` is omitted, the CLI does not seed the RNGs or add the callback.
-Selecting ``shared`` or ``legacy`` disables automatic registration but does not
-remove any callback explicitly supplied by the user. The mode can also be
-overridden from the command line, e.g. ``aiaccel-torch train config.yaml seed_mode=shared``.
+    - ``per_rank`` (default): a common sampler seed and rank-specific process RNGs.
+    - ``shared``: the same seeding policy as standard Lightning.
+    - ``legacy``: the previous ``seed + rank`` behavior, for reproducing older runs.
+      This may cause duplicated or missing samples with a shuffled DistributedSampler.
 
 Composing the config
 ====================
