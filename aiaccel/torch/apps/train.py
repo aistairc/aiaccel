@@ -43,27 +43,25 @@ def main() -> None:
 
     seed_mode = config.get("seed_mode", "per_rank") if "seed" in config else None
     if "seed" in config:
-        if seed_mode not in ("shared", "legacy", "per_rank"):
-            raise ValueError(f"Invalid seed_mode: {seed_mode!r}; expected shared, legacy, or per_rank")
-        if seed_mode == "legacy":
-            if is_rank_zero:
-                logger.warning(
-                    "seed_mode=legacy may cause duplicated or missing samples when using a shuffled "
-                    "DistributedSampler. Use only to reproduce previous seeding behavior."
-                )
-            lt.seed_everything(config.seed + rank, workers=True)
-        else:
-            lt.seed_everything(config.seed, workers=True)
+        match seed_mode:
+            case "shared" | "per_rank":
+                lt.seed_everything(config.seed, workers=True)
+            case "legacy":
+                if is_rank_zero:
+                    logger.warning(
+                        "seed_mode=legacy may cause duplicated or missing samples when using a shuffled "
+                        "DistributedSampler. Use only to reproduce previous seeding behavior."
+                    )
+                lt.seed_everything(config.seed + rank, workers=True)
+            case _:
+                raise ValueError(f"Invalid seed_mode: {seed_mode!r}; expected shared, legacy, or per_rank")
 
     # build trainer
     trainer: lt.Trainer = instantiate(config.trainer, _convert_="object")
 
-    if (
-        "seed" in config
-        and seed_mode == "per_rank"
-        and not any(isinstance(callback, RankSeedCallback) for callback in trainer.callbacks)
-    ):
-        trainer.callbacks.append(RankSeedCallback(config.seed))
+    if "seed" in config and seed_mode == "per_rank":  # noqa: SIM102
+        if not any(isinstance(callback, RankSeedCallback) for callback in trainer.callbacks):
+            trainer.callbacks.append(RankSeedCallback(config.seed))
 
     # start training
     trainer.fit(
