@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 from unittest.mock import Mock
 
-from omegaconf import OmegaConf
+from omegaconf import OmegaConf as oc  # noqa: N813
 
 import lightning as lt
 import pytest
@@ -26,11 +26,11 @@ from aiaccel.torch.lightning.callbacks import RankSeedCallback
 def test_seed_mode(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str | None, expected_seed: int, add_callback: bool
 ) -> None:
-    config = OmegaConf.create({"seed": 42, "trainer": {}, "task": {}, "datamodule": {}})
+    config = oc.create({"seed": 42, "trainer": {}, "task": {}, "datamodule": {}})
     if mode is not None:
         config.seed_mode = mode
     config_path = tmp_path / "config.yaml"
-    OmegaConf.save(config, config_path)
+    oc.save(config, config_path)
 
     trainer = Mock()
     trainer.callbacks = []
@@ -45,7 +45,7 @@ def test_seed_mode(
     train.main()
 
     seed_everything.assert_called_once_with(expected_seed, workers=True)
-    saved_config = OmegaConf.load(tmp_path / "merged_config.yaml")
+    saved_config = oc.load(tmp_path / "merged_config.yaml")
     if mode is None:
         assert "seed_mode" not in saved_config
     else:
@@ -59,7 +59,7 @@ def test_seed_mode(
 @pytest.mark.parametrize("mode", ["shared", "legacy", "per_rank"])
 def test_seed_mode_nonzero_rank(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str) -> None:
     config_path = tmp_path / "config.yaml"
-    OmegaConf.save(OmegaConf.create({"seed": 42, "trainer": {}, "task": {}, "datamodule": {}}), config_path)
+    oc.save(oc.create({"seed": 42, "trainer": {}, "task": {}, "datamodule": {}}), config_path)
 
     trainer = Mock()
     callback = RankSeedCallback(42)
@@ -78,7 +78,7 @@ def test_seed_mode_nonzero_rank(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 
 def test_no_seed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     config_path = tmp_path / "config.yaml"
-    OmegaConf.save(OmegaConf.create({"trainer": {}, "task": {}, "datamodule": {}}), config_path)
+    oc.save(oc.create({"trainer": {}, "task": {}, "datamodule": {}}), config_path)
     trainer = Mock()
     trainer.callbacks = []
     seed_everything = Mock()
@@ -95,7 +95,7 @@ def test_no_seed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_invalid_seed_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     config_path = tmp_path / "config.yaml"
-    OmegaConf.save(OmegaConf.create({"seed": 42, "seed_mode": "invalid"}), config_path)
+    oc.save(oc.create({"seed": 42, "seed_mode": "invalid"}), config_path)
     monkeypatch.setattr(sys, "argv", ["train", str(config_path)])
     monkeypatch.setattr(train, "get_rank", lambda: 0)
 
