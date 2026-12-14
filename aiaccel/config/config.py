@@ -168,7 +168,7 @@ def load_config(
     after resolution.
     """
     setup_omegaconf()
-    file_config = load_config_file(config_filename)
+    file_config = load_config_file(config_filename, parent_config=parent_overrides)
 
     if isinstance(file_config, DictConfig):
         generated_defaults: DictConfig | None = oc.create(
@@ -181,7 +181,7 @@ def load_config(
         generated_defaults = None
 
     config_defaults = merge_config(generated_defaults, defaults)
-    config = merge_config(config_defaults, file_config, parent_overrides, cli_overrides)
+    config = merge_config(config_defaults, file_config, cli_overrides)
 
     if print_config_enabled:
         print_config(config, **(print_config_kwargs or {}))
@@ -196,7 +196,7 @@ def load_config(
 
 def load_config_file(
     config_filename: str | Path,
-    parent_config: dict[str, Any] | DictConfig | ListConfig | None = None,
+    parent_config: DictConfig | ListConfig | dict[Any, Any] | list[Any] | None = None,
 ) -> DictConfig | ListConfig:
     """Load a YAML configuration and recursively resolve its ``_base_`` files.
 
@@ -285,7 +285,14 @@ def save_config(
     save_directory: str | Path | None = None,
     save_filename: str = "merged_config.yaml",
 ) -> None:
-    """Save a configuration as YAML, creating the target directory if needed."""
+    """Save a configuration as YAML.
+
+    Raises:
+        ValueError: If config is a ListConfig and save_directory is omitted.
+    """
+    if save_directory is None and isinstance(config, ListConfig):
+        raise ValueError("save_directory must be specified when saving a ListConfig.")
+
     target_directory = Path(save_directory) if save_directory is not None else Path(config.working_directory)
     target_directory.mkdir(parents=True, exist_ok=True)
 
