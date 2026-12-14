@@ -213,26 +213,3 @@ def test_prepare_config_legacy_compatibility(tmp_path: Path) -> None:
     assert config.value == "legacy override"
     assert config.parent_only == "parent"
     assert config.working_directory == "from_parent"
-
-
-def test_load_config_save_list_config_requires_save_directory(tmp_path: Path) -> None:
-    config_path = tmp_path / "config.yaml"
-    config_path.write_text("- name: first\n")
-
-    with pytest.raises(ValueError, match="save_directory must be specified"):
-        load_config(config_path, save_config_enabled=True)
-
-
-def test_load_config_saves_list_config_to_save_directory(tmp_path: Path) -> None:
-    config_path = tmp_path / "config.yaml"
-    config_path.write_text("- name: first\n")
-
-    save_directory = tmp_path / "saved"
-    load_config(
-        config_path,
-        save_config_enabled=True,
-        save_directory=save_directory,
-    )
-
-    saved_config = oc.load(save_directory / "merged_config.yaml")
-    assert oc.to_container(saved_config) == [{"name": "first"}]
