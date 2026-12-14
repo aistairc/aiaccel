@@ -34,7 +34,7 @@ class SeedProbe(lt.LightningModule):
     def on_fit_start(self) -> None:
         self.rng_values = [random.random(), float(np.random.random()), torch.rand(()).item()]
 
-    def training_step(self, batch, batch_idx):
+    def training_step(self, batch: list[torch.Tensor], batch_idx: int) -> torch.Tensor:
         indices = batch[0]
         self.indices.extend(indices.tolist())
         return self.layer(indices.float().unsqueeze(1)).square().mean()
@@ -51,15 +51,15 @@ class SeedProbe(lt.LightningModule):
         }
         (self.output_dir / f"rank-{self.global_rank}.json").write_text(json.dumps(payload))
 
-    def configure_optimizers(self):
+    def configure_optimizers(self) -> torch.optim.Optimizer:
         return torch.optim.SGD(self.parameters(), lr=0.001)
 
-    def train_dataloader(self):
+    def train_dataloader(self) -> DataLoader[tuple[torch.Tensor, ...]]:
         return DataLoader(TensorDataset(torch.arange(32)), batch_size=4, shuffle=True, num_workers=0)
 
 
 @pytest.mark.parametrize(("strategy", "world_size"), [(DDPStrategy(), 1), (object(), 2)])
-def test_rank_seed_callback_no_op(strategy, world_size) -> None:
+def test_rank_seed_callback_no_op(strategy: object, world_size: int) -> None:
     trainer = Mock(strategy=strategy, world_size=world_size, global_rank=0)
     state = torch.get_rng_state()
     RankSeedCallback(42).on_fit_start(trainer, Mock())

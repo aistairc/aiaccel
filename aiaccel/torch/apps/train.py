@@ -59,9 +59,10 @@ def main() -> None:
     # build trainer
     trainer: lt.Trainer = instantiate(config.trainer, _convert_="object")
 
-    if "seed" in config and seed_mode == "per_rank":  # noqa: SIM102
-        if not any(isinstance(callback, RankSeedCallback) for callback in trainer.callbacks):
-            trainer.callbacks.append(RankSeedCallback(config.seed))
+    if "seed" in config and seed_mode == "per_rank":
+        callbacks: list[lt.Callback] = trainer.callbacks  # type: ignore[attr-defined]
+        if not any(isinstance(callback, RankSeedCallback) for callback in callbacks):
+            callbacks.append(RankSeedCallback(config.seed))
 
     # start training
     trainer.fit(

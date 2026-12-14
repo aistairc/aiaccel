@@ -66,12 +66,14 @@ Random seeds and DDP
 Set the top-level ``seed`` option (e.g., ``seed: 42``) to enable seeding.
 
 .. versionchanged:: 2026.5.0
-    The CLI started using ``seed + rank`` instead of the common seed used since
-    version 2025.12.1.
+
+    The CLI started using ``seed + rank`` instead of the common seed used since version
+    2025.12.1.
 
 .. versionchanged:: 2026.12.0
-    The CLI uses a common seed across ranks again to ensure consistent shuffling
-    with DistributedSampler. By default, it automatically adds a
+
+    The CLI uses a common seed across ranks again to ensure consistent shuffling with
+    DistributedSampler. By default, it automatically adds a
     :class:`~aiaccel.torch.lightning.callbacks.RankSeedCallback` to set rank-specific
     process RNGs at the start of DDP training without changing the sampler seed
     (``seed_mode: per_rank``).
