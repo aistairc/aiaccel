@@ -81,8 +81,8 @@ Set the top-level ``seed`` option (e.g., ``seed: 42``) to enable seeding.
     To reproduce previous seeding behavior, set ``seed_mode`` in the config:
 
     - ``seed_mode: shared``: reproduce the behavior from 2025.12.1 to 2026.4.0.
-    - ``seed_mode: legacy``: reproduce the behavior introduced in 2026.5.0.
-      This may cause duplicated or missing samples with a shuffled DistributedSampler.
+    - ``seed_mode: legacy``: reproduce the behavior introduced in 2026.5.0. This may
+      cause duplicated or missing samples with a shuffled DistributedSampler.
 
 Composing the config
 ====================
