@@ -90,6 +90,7 @@ Lightning Callbacks
     NoBufferWeightAveraging
     NoBufferEMAWeightAveraging
     PrintUnusedParam
+    RankSeedCallback
 
 ****************
  H5py Utilities
