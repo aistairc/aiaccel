@@ -69,12 +69,17 @@ Set the top-level ``seed`` option (e.g., ``seed: 42``) to enable seeding.
     The CLI started using ``seed + rank`` instead of the common seed used since
     version 2025.12.1.
 
-.. versionchanged:: Unreleased
-    The new ``seed_mode`` option controls seeding in DDP:
+.. versionchanged:: 2027.1.0
+    The CLI uses a common seed across ranks again to ensure consistent shuffling
+    with DistributedSampler. By default, it automatically adds a
+    :class:`~aiaccel.torch.lightning.callbacks.RankSeedCallback` to set rank-specific
+    process RNGs at the start of DDP training without changing the sampler seed
+    (``seed_mode: per_rank``).
 
-    - ``per_rank`` (default): a common sampler seed and rank-specific process RNGs.
-    - ``shared``: the same seeding policy as standard Lightning.
-    - ``legacy``: the previous ``seed + rank`` behavior, for reproducing older runs.
+    To reproduce previous seeding behavior, set ``seed_mode`` in the config:
+
+    - ``seed_mode: shared``: reproduce the behavior from 2025.12.1 to 2026.4.0.
+    - ``seed_mode: legacy``: reproduce the behavior introduced in 2026.5.0.
       This may cause duplicated or missing samples with a shuffled DistributedSampler.
 
 Composing the config
