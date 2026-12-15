@@ -25,6 +25,16 @@ commit_parsers = [
     # Breaking changes take precedence over all other categories.
     { message = '(?i)^\s*(breaking\b|[a-z]+\([^\r\n)]+\)!:|[a-z]+!:)', group = "<!-- 0 --> Breaking Changes" },
     { message = '(?m)^BREAKING[ -]CHANGE:', group = "<!-- 0 --> Breaking Changes" },
+    { field = "remote.pr_labels", pattern = "^breaking-change$", group = "<!-- 0 --> Breaking Changes" },
+
+    # GitHub PR labels take precedence over non-breaking commit prefixes.
+    { field = "remote.pr_labels", pattern = "^enhancement$", group = "<!-- 1 --> Features" },
+    { field = "remote.pr_labels", pattern = "^bug$", group = "<!-- 2 --> Bug Fixes" },
+    { field = "remote.pr_labels", pattern = "^documentation$", group = "<!-- 3 --> Documentation" },
+    { field = "remote.pr_labels", pattern = "^test$", group = "<!-- 4 --> Tests" },
+    { field = "remote.pr_labels", pattern = "^refactoring$", group = "<!-- 5 --> Refactoring" },
+    { field = "remote.pr_labels", pattern = "^performance$", group = "<!-- 6 --> Performance" },
+    { field = "remote.pr_labels", pattern = "^maintenance$", group = "<!-- 7 --> Maintenance" },
 
     # Explicit Conventional Commits prefixes.
     { message = '(?i)^\s*feat(\([^\r\n)]+\))?:', group = "<!-- 1 --> Features" },
