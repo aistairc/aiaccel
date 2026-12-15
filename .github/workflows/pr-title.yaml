@@ -1,0 +1,64 @@
+name: Update PR title
+
+on:
+  pull_request_target:
+    types: [opened, labeled, unlabeled]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  update-title:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const { data: pr } = await github.rest.pulls.get({
+              ...context.repo,
+              pull_number: context.issue.number,
+            });
+
+            const prefixes = {
+              'enhancement': 'feat',
+              'bug': 'fix',
+              'documentation': 'docs',
+              'test': 'test',
+              'refactoring': 'refactor',
+              'performance': 'perf',
+              'maintenance': 'chore',
+            };
+
+            const labels = pr.labels.map(label => label.name);
+            const label = Object.keys(prefixes).find(key => labels.includes(key));
+
+            const prefixPattern =
+              /^(feat|fix|docs|test|refactor|perf|chore|ci|build|style)(\([^)]*\))?(!)?:\s*/i;
+
+            const match = pr.title.match(prefixPattern);
+            const base = pr.title.replace(prefixPattern, '');
+
+            const breakingRemoved =
+              context.payload.action === 'unlabeled' &&
+              context.payload.label?.name === 'breaking-change';
+
+            const isBreaking =
+              labels.includes('breaking-change') ||
+              (!breakingRemoved && Boolean(match?.[3]));
+
+            const prefix = label
+              ? prefixes[label]
+              : isBreaking ? (match?.[1]?.toLowerCase() ?? 'chore') : null;
+
+            const title = prefix
+              ? `${prefix}${isBreaking ? '!' : ''}: ${base}`
+              : base;
+
+            if (title !== pr.title) {
+              await github.rest.pulls.update({
+                ...context.repo,
+                pull_number: pr.number,
+                title,
+              });
+            }
