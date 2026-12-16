@@ -216,6 +216,32 @@ def test_resubmit_job_without_successful_status(
     assert not status_path.exists()
 
 
+def test_resubmit_job_with_changed_mode(
+    scheduler: str,
+    cmd: list[str | Path],
+    tmp_path: Path,
+) -> None:
+    command = _get_test_command(cmd, tmp_path)
+    _run_initial_job(command, tmp_path)
+
+    status_path = tmp_path / "test.out"
+    status_path.write_text("0\n")
+
+    # Change the job mode
+    gpu_command = command.copy()
+    gpu_command[len(cmd)] = "gpu"
+
+    subprocess.run(
+        gpu_command,
+        cwd=tmp_path,
+        check=True,
+        timeout=60,
+    )
+
+    assert (tmp_path / "runs.txt").read_text().splitlines() == ["ran", "ran"]
+    assert not status_path.exists()
+
+
 @pytest.mark.parametrize("exit_code", [0, 7], ids=["success", "failed"])
 def test_resubmit_array_job_after_kill(
     scheduler: str,
