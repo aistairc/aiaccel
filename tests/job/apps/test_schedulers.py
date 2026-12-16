@@ -320,8 +320,7 @@ def test_resubmit_array_job_after_kill(
         assert all(not status.exists() for status in statuses)
 
     finally:
+        release_path.touch()
         if process.poll() is None:
             process.kill()
             process.communicate(timeout=30)
-
-        release_path.touch()
