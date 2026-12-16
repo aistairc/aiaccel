@@ -136,6 +136,51 @@ def test_array_distribution(scheduler: str, cmd: list[str | Path], tmp_path: Pat
         assert (tmp_path / f"{log_path.stem}.{suffix}.log").read_text().strip() == expected
 
 
+def test_array_failure_cleanup(
+    scheduler: str,
+    cmd: list[str | Path],
+    tmp_path: Path,
+) -> None:
+    log_path = tmp_path / "test.log"
+
+    result = subprocess.run(
+        cmd
+        + [
+            "cpu",
+            "--n_tasks=3",
+            "--n_tasks_per_proc=1",
+            "--n_procs=1",
+            log_path,
+            "--",
+            "bash",
+            "-c",
+            'echo "$TASK_INDEX"; if [ "$TASK_INDEX" -eq 2 ]; then exit 7; fi',
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    job_id = _get_job_id(scheduler, result.stdout.splitlines()[0])
+
+    for _ in range(30):
+        if not _is_job_running(scheduler, job_id):
+            break
+        time.sleep(1)
+    else:
+        pytest.fail(f"Job {job_id} did not terminate")
+
+    assert result.returncode == 1
+    assert "Job failed with 7 exit code." in result.stderr
+
+    for index in range(1, 4):
+        task_log = tmp_path / f"test.{index}-1.log"
+        assert task_log.read_text().strip() == str(index)
+
+    assert not list(tmp_path.glob("test.*.out"))
+
+
 def _get_test_command(cmd: list[str | Path], tmp_path: Path) -> list[str | Path]:
     runs_path = tmp_path / "runs.txt"
     return cmd + [
