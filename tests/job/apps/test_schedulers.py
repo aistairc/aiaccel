@@ -148,12 +148,11 @@ def _get_test_command(cmd: list[str | Path], tmp_path: Path) -> list[str | Path]
     ]
 
 
-def _run_initial_job(command: list[str | Path], tmp_path: Path) -> list[str | Path]:
+def _run_initial_job(command: list[str | Path], tmp_path: Path) -> None:
     runs_path = tmp_path / "runs.txt"
     subprocess.run(command, cwd=tmp_path, check=True, timeout=60)
     assert runs_path.read_text().splitlines() == ["ran"]
     assert not (tmp_path / "test.out").exists()
-    return command
 
 
 def test_skip_completed_job(scheduler: str, cmd: list[str | Path], tmp_path: Path) -> None:
