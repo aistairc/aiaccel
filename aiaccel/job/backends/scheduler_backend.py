@@ -84,6 +84,8 @@ class SchedulerBackend(ShellBackend):
 
         command = self._prepare_command()
         script = self._render_script(command, log, status)
+        submit_command = self._submit_command()
+        script += "\n" + "\n".join(f"# Submit command: {line}" for line in submit_command.splitlines()) + "\n"
 
         script_filename = self._job_script_path()
 
@@ -107,7 +109,7 @@ class SchedulerBackend(ShellBackend):
         self._write_job_script(script, script_filename)
 
         subprocess.run(
-            f"{self._submit_command()} {shlex.quote(str(script_filename))}",
+            f"{submit_command} {shlex.quote(str(script_filename))}",
             shell=True,
             check=True,
         )
