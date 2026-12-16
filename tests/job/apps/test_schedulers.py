@@ -225,8 +225,10 @@ def test_resubmit_array_job_after_kill(
 ) -> None:
     log_path = tmp_path / "test.log"
     release_path = tmp_path / "release"
-    statuses = [tmp_path / f"test.{index}.out" for index in range(1, 4)]
-    runs_paths = [tmp_path / f"runs.{index}.txt" for index in range(1, 4)]
+    retry_path = tmp_path / "retry"
+
+    statuses = [tmp_path / f"test.{i}.out" for i in range(1, 4)]
+    runs_paths = [tmp_path / f"runs.{i}.txt" for i in range(1, 4)]
 
     command = cmd + [
         "cpu",
@@ -237,7 +239,9 @@ def test_resubmit_array_job_after_kill(
         "--",
         "bash",
         "-c",
+        'if [ "$TASK_INDEX" -ne 1 ]; then '
         "while [ ! -f release ]; do sleep 1; done; "
+        "fi; "
         'echo ran >> "runs.${TASK_INDEX}.txt"; '
         'if [ "$TASK_INDEX" -eq 2 ] && [ ! -f retry ]; '
         f"then exit {exit_code}; fi",
@@ -253,15 +257,32 @@ def test_resubmit_array_job_after_kill(
     )
 
     try:
-        # Wait for job submission
         assert process.stdout is not None
         job_id = _get_job_id(scheduler, process.stdout.readline())
+
+        # Wait for the first task to complete
+        for _ in range(600):
+            if statuses[0].exists():
+                break
+            time.sleep(0.1)
+        else:
+            pytest.fail("The first task status file was not generated")
+
+        # Allow aiaccel-job to process the first status file
+        time.sleep(3)
+
+        assert process.poll() is None
+        assert not any(status.exists() for status in statuses[1:])
 
         # Kill only the aiaccel-job process
         process.kill()
         process.communicate(timeout=30)
 
-        # Allow the submitted jobs to complete
+        # Verify that the first status file is preserved
+        assert statuses[0].exists()
+        assert statuses[0].read_text().strip() == "0"
+
+        # Allow the remaining tasks to complete
         release_path.touch()
 
         # Wait for all status files
@@ -272,7 +293,7 @@ def test_resubmit_array_job_after_kill(
         else:
             pytest.fail("Array job status files were not generated")
 
-        # Wait for scheduler jobs to terminate
+        # Wait for the array job to terminate
         for _ in range(30):
             if not _is_job_running(scheduler, job_id):
                 break
@@ -286,15 +307,10 @@ def test_resubmit_array_job_after_kill(
             assert runs_path.read_text().splitlines() == ["ran"]
 
         # Ensure that all tasks succeed on resubmission
-        (tmp_path / "retry").touch()
+        retry_path.touch()
 
         # Run aiaccel-job again with the same command
-        subprocess.run(
-            command,
-            cwd=tmp_path,
-            check=True,
-            timeout=60,
-        )
+        subprocess.run(command, cwd=tmp_path, check=True, timeout=60)
 
         expected_runs = ["ran"] if exit_code == 0 else ["ran", "ran"]
 
@@ -304,7 +320,8 @@ def test_resubmit_array_job_after_kill(
         assert all(not status.exists() for status in statuses)
 
     finally:
-        release_path.touch()
         if process.poll() is None:
             process.kill()
             process.communicate(timeout=30)
+
+        release_path.touch()
