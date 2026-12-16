@@ -1,6 +1,7 @@
 # Copyright (C) 2025 National Institute of Advanced Industrial Science and Technology (AIST)
 # SPDX-License-Identifier: MIT
 
+from collections.abc import Callable
 from pathlib import Path
 import re
 import subprocess
@@ -241,12 +242,26 @@ def test_resubmit_job_with_changed_mode(
     assert not status_path.exists()
 
 
-@pytest.mark.parametrize("exit_code", [0, 7], ids=["success", "failed"])
+def _wait_until(
+    condition: Callable[[], bool],
+    *,
+    timeout: float,
+    interval: float = 1.0,
+    message: str,
+) -> None:
+    deadline = time.monotonic() + timeout
+    while not condition():
+        if time.monotonic() >= deadline:
+            pytest.fail(message)
+        time.sleep(interval)
+
+
+@pytest.mark.parametrize("exit_code", [0, 7, None], ids=["success", "failed", "missing-status"])
 def test_resubmit_array_job_after_kill(
     scheduler: str,
     cmd: list[str | Path],
     tmp_path: Path,
-    exit_code: int,
+    exit_code: int | None,
 ) -> None:
     log_path = tmp_path / "test.log"
     release_path = tmp_path / "release"
@@ -269,7 +284,7 @@ def test_resubmit_array_job_after_kill(
         "fi; "
         'echo ran >> "runs.${TASK_INDEX}.txt"; '
         'if [ "$TASK_INDEX" -eq 2 ] && [ ! -f retry ]; '
-        f"then exit {exit_code}; fi",
+        f"then exit {exit_code or 0}; fi",
     ]
 
     # Submit the initial array job
@@ -286,12 +301,12 @@ def test_resubmit_array_job_after_kill(
         job_id = _get_job_id(scheduler, process.stdout.readline())
 
         # Wait for the first task to complete
-        for _ in range(600):
-            if statuses[0].exists():
-                break
-            time.sleep(0.1)
-        else:
-            pytest.fail("The first task status file was not generated")
+        _wait_until(
+            statuses[0].exists,
+            timeout=60,
+            interval=0.1,
+            message="The first task status file was not generated",
+        )
 
         # Allow aiaccel-job to process the first status file
         time.sleep(3)
@@ -311,25 +326,27 @@ def test_resubmit_array_job_after_kill(
         release_path.touch()
 
         # Wait for all status files
-        for _ in range(60):
-            if all(status.exists() for status in statuses):
-                break
-            time.sleep(1)
-        else:
-            pytest.fail("Array job status files were not generated")
+        _wait_until(
+            lambda: all(status.exists() for status in statuses),
+            timeout=60,
+            message="Array job status files were not generated",
+        )
 
         # Wait for the array job to terminate
-        for _ in range(30):
-            if not _is_job_running(scheduler, job_id):
-                break
-            time.sleep(1)
-        else:
-            pytest.fail(f"Job {job_id} did not terminate")
+        _wait_until(
+            lambda: not _is_job_running(scheduler, job_id),
+            timeout=30,
+            message=f"Job {job_id} did not terminate",
+        )
 
-        assert [status.read_text().strip() for status in statuses] == ["0", str(exit_code), "0"]
+        assert [status.read_text().strip() for status in statuses] == ["0", str(exit_code or 0), "0"]
 
         for runs_path in runs_paths:
             assert runs_path.read_text().splitlines() == ["ran"]
+
+        # missing-status
+        if exit_code is None:
+            statuses[1].unlink()
 
         # Ensure that all tasks succeed on resubmission
         retry_path.touch()
