@@ -72,6 +72,7 @@ class SchedulerBackend(ShellBackend):
             if status != 0:
                 raise RuntimeError(f"Job failed with {status} exit code.")
 
+        for status_filename in status_filenames:
             status_filename.unlink()
 
     def _format_job_name(self, name: object) -> str:
