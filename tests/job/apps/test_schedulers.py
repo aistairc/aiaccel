@@ -13,7 +13,7 @@ from tests.job.apps.test_common import job_failure_fixture as job_failure_fixtur
 
 def _get_job_id(scheduler: str, stdout: str) -> str:
     if scheduler == "sge":
-        match = re.search(r"Your job (\d+)", stdout)
+        match = re.search(r"Your job(?:-array)? (\d+)", stdout)
         assert match is not None
         return match.group(1)
     if scheduler == "slurm":
