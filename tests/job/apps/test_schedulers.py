@@ -136,51 +136,6 @@ def test_array_distribution(scheduler: str, cmd: list[str | Path], tmp_path: Pat
         assert (tmp_path / f"{log_path.stem}.{suffix}.log").read_text().strip() == expected
 
 
-def test_array_failure_cleanup(
-    scheduler: str,
-    cmd: list[str | Path],
-    tmp_path: Path,
-) -> None:
-    log_path = tmp_path / "test.log"
-
-    result = subprocess.run(
-        cmd
-        + [
-            "cpu",
-            "--n_tasks=3",
-            "--n_tasks_per_proc=1",
-            "--n_procs=1",
-            log_path,
-            "--",
-            "bash",
-            "-c",
-            'echo "$TASK_INDEX"; if [ "$TASK_INDEX" -eq 2 ]; then exit 7; fi',
-        ],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-
-    job_id = _get_job_id(scheduler, result.stdout.splitlines()[0])
-
-    for _ in range(30):
-        if not _is_job_running(scheduler, job_id):
-            break
-        time.sleep(1)
-    else:
-        pytest.fail(f"Job {job_id} did not terminate")
-
-    assert result.returncode == 1
-    assert "Job failed with 7 exit code." in result.stderr
-
-    for index in range(1, 4):
-        task_log = tmp_path / f"test.{index}-1.log"
-        assert task_log.read_text().strip() == str(index)
-
-    assert not list(tmp_path.glob("test.*.out"))
-
-
 def _get_test_command(cmd: list[str | Path], tmp_path: Path) -> list[str | Path]:
     runs_path = tmp_path / "runs.txt"
     return cmd + [
@@ -259,3 +214,97 @@ def test_resubmit_job_without_successful_status(
 
     assert (tmp_path / "runs.txt").read_text().splitlines() == ["ran", "ran"]
     assert not status_path.exists()
+
+
+@pytest.mark.parametrize("exit_code", [0, 7], ids=["success", "failed"])
+def test_resubmit_array_job_after_kill(
+    scheduler: str,
+    cmd: list[str | Path],
+    tmp_path: Path,
+    exit_code: int,
+) -> None:
+    log_path = tmp_path / "test.log"
+    release_path = tmp_path / "release"
+    statuses = [tmp_path / f"test.{index}.out" for index in range(1, 4)]
+    runs_paths = [tmp_path / f"runs.{index}.txt" for index in range(1, 4)]
+
+    command = cmd + [
+        "cpu",
+        "--n_tasks=3",
+        "--n_tasks_per_proc=1",
+        "--n_procs=1",
+        log_path,
+        "--",
+        "bash",
+        "-c",
+        "while [ ! -f release ]; do sleep 1; done; "
+        'echo ran >> "runs.${TASK_INDEX}.txt"; '
+        'if [ "$TASK_INDEX" -eq 2 ] && [ ! -f retry ]; '
+        f"then exit {exit_code}; fi",
+    ]
+
+    # Submit the initial array job
+    process = subprocess.Popen(
+        command,
+        cwd=tmp_path,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+
+    try:
+        # Wait for job submission
+        assert process.stdout is not None
+        job_id = _get_job_id(scheduler, process.stdout.readline())
+
+        # Kill only the aiaccel-job process
+        process.kill()
+        process.communicate(timeout=30)
+
+        # Allow the submitted jobs to complete
+        release_path.touch()
+
+        # Wait for all status files
+        for _ in range(60):
+            if all(status.exists() for status in statuses):
+                break
+            time.sleep(1)
+        else:
+            pytest.fail("Array job status files were not generated")
+
+        # Wait for scheduler jobs to terminate
+        for _ in range(30):
+            if not _is_job_running(scheduler, job_id):
+                break
+            time.sleep(1)
+        else:
+            pytest.fail(f"Job {job_id} did not terminate")
+
+        assert [status.read_text().strip() for status in statuses] == ["0", str(exit_code), "0"]
+
+        for runs_path in runs_paths:
+            assert runs_path.read_text().splitlines() == ["ran"]
+
+        # Ensure that all tasks succeed on resubmission
+        (tmp_path / "retry").touch()
+
+        # Run aiaccel-job again with the same command
+        subprocess.run(
+            command,
+            cwd=tmp_path,
+            check=True,
+            timeout=60,
+        )
+
+        expected_runs = ["ran"] if exit_code == 0 else ["ran", "ran"]
+
+        for runs_path in runs_paths:
+            assert runs_path.read_text().splitlines() == expected_runs
+
+        assert all(not status.exists() for status in statuses)
+
+    finally:
+        release_path.touch()
+        if process.poll() is None:
+            process.kill()
+            process.communicate(timeout=30)
