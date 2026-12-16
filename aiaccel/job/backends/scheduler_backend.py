@@ -72,6 +72,7 @@ class SchedulerBackend(ShellBackend):
             if status != 0:
                 raise RuntimeError(f"Job failed with {status} exit code.")
 
+        for status_filename in status_filenames:
             status_filename.unlink()
 
     def _format_job_name(self, name: object) -> str:
@@ -83,13 +84,35 @@ class SchedulerBackend(ShellBackend):
 
         command = self._prepare_command()
         script = self._render_script(command, log, status)
-        script_filename = self._write_job_script(script)
+        submit_command = self._submit_command()
+
+        # Append resubmission decision metadata as a comment at the end of the script.
+        script += "\n" + "\n".join(f"# Submit command: {line}" for line in submit_command.splitlines()) + "\n"
+        script += f"# Working directory: {str(Path.cwd())!r}\n"
+
+        script_filename = self._job_script_path()
+
+        has_same_job_script = script_filename.exists() and script_filename.read_text() == script
+        has_success_status_files = all(
+            status_filename.exists() and status_filename.read_text().strip() == "0" for status_filename in statuses
+        )
+        if has_same_job_script and has_success_status_files:
+            print(
+                "A successfully completed .out file exists"
+                f"({[str(status_filename) for status_filename in statuses]}), "
+                "so the job will not be submitted."
+            )
+            for status_filename in statuses:
+                status_filename.unlink(missing_ok=True)
+            return
 
         for status_filename in statuses:
             status_filename.unlink(missing_ok=True)
 
+        self._write_job_script(script, script_filename)
+
         subprocess.run(
-            f"{self._submit_command()} {shlex.quote(str(script_filename))}",
+            f"{submit_command} {shlex.quote(str(script_filename))}",
             shell=True,
             check=True,
         )

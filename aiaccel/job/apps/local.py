@@ -51,7 +51,8 @@ trap 'kill 0' INT
 
         command = self._prepare_command()
         script = self._render_script(command)
-        filename = self._write_job_script(script)
+        filename = self._job_script_path()
+        self._write_job_script(script, filename)
 
         subprocess.run(["bash", str(filename)], check=True)
 

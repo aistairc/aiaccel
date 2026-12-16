@@ -17,7 +17,7 @@ cpu-array:
   job: "{command}"
 
 gpu:
-  qsub_args: ""
+  qsub_args: "-v AIACCEL_TEST_MODE=gpu"
   job: "{command}"
 
 gpu-array:
