@@ -85,7 +85,10 @@ class SchedulerBackend(ShellBackend):
         command = self._prepare_command()
         script = self._render_script(command, log, status)
         submit_command = self._submit_command()
+
+        # Append resubmission decision metadata as a comment at the end of the script.
         script += "\n" + "\n".join(f"# Submit command: {line}" for line in submit_command.splitlines()) + "\n"
+        script += f"# Working directory: {str(Path.cwd())!r}\n"
 
         script_filename = self._job_script_path()
 
