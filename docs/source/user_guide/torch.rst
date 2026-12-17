@@ -40,9 +40,9 @@ Internally, ``aiaccel-torch train`` is roughly equivalent to the following:
     parser.add_argument("config", type=str)
     args, unk_args = parser.parse_known_args()
 
-    config = prepare_config(
+    config = load_config(
         config_filename=args.config,
-        overwrite_config=oc.from_cli(unk_args),
+        cli_overrides=oc.from_cli(unk_args),
         save_config=True,
         save_filename="merged_config.yaml",
     )

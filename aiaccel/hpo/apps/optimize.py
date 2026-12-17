@@ -18,7 +18,7 @@ from omegaconf import OmegaConf as oc  # noqa: N813
 
 from optuna.trial import Trial
 
-from aiaccel.config import pathlib2str_config, prepare_config, print_config
+from aiaccel.config import load_config, pathlib2str_config, print_config
 
 
 def main() -> None:
@@ -58,10 +58,10 @@ Typical usages:
     else:
         working_directory = args.config.parent.resolve()
 
-    config = prepare_config(
+    config = load_config(
         config_filename=args.config,
-        working_directory=working_directory,
-        overwrite_config=oc.from_cli(oc_args),
+        parent_overrides={"working_directory": working_directory},
+        cli_overrides=oc.from_cli(oc_args),
     )
 
     if len(args.command) > 0:

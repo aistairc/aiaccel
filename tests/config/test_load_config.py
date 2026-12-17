@@ -3,262 +3,213 @@
 
 from pathlib import Path
 
-from aiaccel.config.config import load_config
+from omegaconf import DictConfig
+from omegaconf import OmegaConf as oc  # noqa: N813
+
+import pytest
+
+from aiaccel.config.config import (
+    load_config,
+    prepare_config,
+)
 
 
-def test_load_config_with_base(tmp_path: Path) -> None:
+def test_load_config(tmp_path: Path) -> None:
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text("foo: bar\n")
+
+    config = load_config(config_path)
+
+    assert isinstance(config, DictConfig)
+    assert config.foo == "bar"
+    assert config.config_path == str(config_path)
+    assert config.working_directory == str(tmp_path)
+
+
+def test_load_config_merge_precedence(tmp_path: Path) -> None:
+    """CLI > parent > user config > base config > defaults."""
     base_path = tmp_path / "base.yaml"
     base_path.write_text(
         """
-model:
-  name: base
-  epochs: 10
+value: base
+base_only: base
 """.lstrip()
     )
+
     config_path = tmp_path / "config.yaml"
     config_path.write_text(
         """
 _base_: base.yaml
 
-model:
-  epochs: 100
+value: config
+config_only: config
 """.lstrip()
     )
 
-    config = load_config(config_path)
-
-    expected_config = {"model": {"name": "base", "epochs": 100}}
-
-    assert config == expected_config
-
-
-def test_load_config_with_multiple_bases(tmp_path: Path) -> None:
-    base1_path = tmp_path / "base1.yaml"
-    base1_path.write_text(
-        """
-model:
-  name: resnet
-  epochs: 50
-  optimizer:
-    name: adam
-    lr: 0.001
-
-base1_only: value1
-""".lstrip()
+    config = load_config(
+        config_path,
+        defaults={"value": "default", "default_only": "default"},
+        cli_overrides={"value": "overwrite", "overwrite_only": "overwrite"},
+        parent_overrides={"value": "parent", "parent_only": "parent"},
     )
-    base2_path = tmp_path / "base2.yaml"
-    base2_path.write_text(
-        """
-model:
-  epochs: 100
-  optimizer:
-    lr: 0.01
-
-base2_only: value2
-""".lstrip()
-    )
-    config_path = tmp_path / "config.yaml"
-    config_path.write_text(
-        """
-_base_:
-  - base1.yaml
-  - base2.yaml
-
-model:
-  optimizer:
-    name: sgd
-""".lstrip()
-    )
-
-    config = load_config(config_path)
 
     expected_config = {
-        "model": {
-            "name": "resnet",
-            "epochs": 50,
-            "optimizer": {
-                "name": "sgd",
-                "lr": 0.001,
-            },
-        },
-        "base1_only": "value1",
-        "base2_only": "value2",
+        "value": "overwrite",
+        "base_only": "base",
+        "config_only": "config",
+        "parent_only": "parent",
+        "overwrite_only": "overwrite",
+        "default_only": "default",
+        "config_path": str(config_path),
+        "working_directory": str(tmp_path),
     }
 
     assert config == expected_config
 
 
-def test_load_config_with_nested_base(tmp_path: Path) -> None:
-    grand_base_path = tmp_path / "grand_base.yaml"
-    grand_base_path.write_text(
+def test_load_config_layer_priority_for_working_directory(tmp_path: Path) -> None:
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text("working_directory: file\n")
+
+    config = load_config(
+        config_path,
+        defaults={"working_directory": "defaults"},
+        parent_overrides={"working_directory": "parent"},
+        cli_overrides={"working_directory": "cli"},
+    )
+
+    assert config.working_directory == "cli"
+
+
+def test_load_config_file_overrides_generated_defaults(tmp_path: Path) -> None:
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text("config_path: from_file\nworking_directory: from_file\n")
+
+    config = load_config(config_path)
+
+    assert config.config_path == "from_file"
+    assert config.working_directory == "from_file"
+
+
+def test_load_config_print_option(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> None:
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(
         """
-model:
-  name: grand
-  epochs: 10
-  grand_only: grand
+base:
+  base_only: base
+
+child:
+  _inherit_: ${base}
+  child_only: child
 """.lstrip()
     )
+
+    config = load_config(
+        config_path,
+        print_config_enabled=True,
+        print_config_kwargs={"line_length": 40},
+    )
+
+    stdout, _ = capfd.readouterr()
+    expected_child = {"base_only": "base", "child_only": "child"}
+
+    assert "=" * 40 in stdout
+    assert "_inherit_" in stdout
+    assert config.child == expected_child
+
+
+def test_load_config_save_option(tmp_path: Path) -> None:
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(
+        """
+base:
+  base_only: base
+
+child:
+  _inherit_: ${base}
+  child_only: child
+""".lstrip()
+    )
+
+    save_dir = tmp_path / "saved"
+    config = load_config(
+        config_path,
+        parent_overrides={"working_directory": tmp_path},
+        save_config_enabled=True,
+        save_directory=save_dir,
+        save_filename="custom.yaml",
+    )
+
+    save_path = save_dir / "custom.yaml"
+
+    assert save_path.exists()
+
+    reloaded_config = oc.load(save_path)
+    expected_child = {"base_only": "base", "child_only": "child"}
+
+    assert config.child == expected_child
+    assert reloaded_config.child == expected_child
+
+
+def test_load_config_eval_resolver(tmp_path: Path) -> None:
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(
+        """
+value: ${eval:"(21 + 9) / (4 + (8 % 3) ** 4)"}
+""".lstrip()
+    )
+
+    config = load_config(config_path)
+
+    assert config.value == 1.5
+
+
+def test_load_config_resolve_pkg_path(tmp_path: Path) -> None:
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text("_base_: ${resolve_pkg_path:aiaccel.hpo.apps.config}/default.yaml\n")
+
+    config = load_config(config_path)
+
+    assert isinstance(config, DictConfig)
+
+
+def test_load_config_with_base_and_inherit(tmp_path: Path) -> None:
     base_path = tmp_path / "base.yaml"
     base_path.write_text(
         """
-_base_: grand_base.yaml
-
-model:
-  name: base
+base:
   base_only: base
 """.lstrip()
     )
-    config_path = tmp_path / "config.yaml"
-    config_path.write_text(
-        """
-_base_: base.yaml
-
-model:
-  epochs: 100
-""".lstrip()
-    )
-
-    config = load_config(config_path)
-
-    expected_config = {
-        "model": {
-            "name": "base",
-            "epochs": 100,
-            "grand_only": "grand",
-            "base_only": "base",
-        },
-    }
-
-    assert config == expected_config
-
-
-def test_load_config_with_multiple_nested_bases(tmp_path: Path) -> None:
-    grand_base1_path = tmp_path / "grand_base1.yaml"
-    grand_base1_path.write_text(
-        """
-model:
-  value: grand_base1
-  grand_base1_only: grand_base1
-""".lstrip()
-    )
-    base1_path = tmp_path / "base1.yaml"
-    base1_path.write_text(
-        """
-_base_: grand_base1.yaml
-
-model:
-  value: base1
-  base1_only: base1
-""".lstrip()
-    )
-    grand_base2_path = tmp_path / "grand_base2.yaml"
-    grand_base2_path.write_text(
-        """
-model:
-  value: grand_base2
-  grand_base2_only: grand_base2
-""".lstrip()
-    )
-    base2_path = tmp_path / "base2.yaml"
-    base2_path.write_text(
-        """
-_base_: grand_base2.yaml
-
-model:
-  value: base2
-  base2_only: base2
-""".lstrip()
-    )
-    config_path = tmp_path / "config.yaml"
-    config_path.write_text(
-        """
-_base_:
-  - base1.yaml
-  - base2.yaml
-
-model:
-  config_only: config
-""".lstrip()
-    )
-
-    config = load_config(config_path)
-
-    expected_config = {
-        "model": {
-            "value": "base1",
-            "grand_base1_only": "grand_base1",
-            "base1_only": "base1",
-            "grand_base2_only": "grand_base2",
-            "base2_only": "base2",
-            "config_only": "config",
-        },
-    }
-
-    assert config == expected_config
-
-
-def test_load_config_resolves_relative_base_path(tmp_path: Path) -> None:
-    config_dir = tmp_path / "configs"
-    base_dir = config_dir / "bases"
-    base_dir.mkdir(parents=True)
-
-    base_path = base_dir / "base.yaml"
-    base_path.write_text(
-        """
-model:
-  value: base
-""".lstrip()
-    )
-    config_path = config_dir / "config.yaml"
-    config_path.write_text(
-        """
-_base_: bases/base.yaml
-
-model:
-  name: config
-""".lstrip()
-    )
-
-    config = load_config(config_path)
-
-    expected_config = {"model": {"value": "base", "name": "config"}}
-
-    assert config == expected_config
-
-
-def test_load_config_with_parent_config(tmp_path: Path) -> None:
-    base_path = tmp_path / "base.yaml"
-    base_path.write_text(
-        """
-model:
-  name: resnet
-  optimizer:
-    name: sgd
-    lr: 0.1
-""".lstrip()
-    )
 
     config_path = tmp_path / "config.yaml"
     config_path.write_text(
         """
 _base_: base.yaml
 
-model:
-  optimizer:
-    name: adam
+child:
+  _inherit_: ${base}
+  child_only: child
 """.lstrip()
     )
 
-    parent_config = {"model": {"optimizer": {"lr": 0.01}}}
+    config = load_config(config_path)
 
-    config = load_config(config_path, parent_config=parent_config)
+    assert config.base == {"base_only": "base"}
+    assert config.child == {"base_only": "base", "child_only": "child"}
 
-    assert config == {
-        "model": {
-            "name": "resnet",
-            "optimizer": {
-                "name": "adam",
-                "lr": 0.01,
-            },
-        }
-    }
+
+def test_prepare_config_legacy_compatibility(tmp_path: Path) -> None:
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text("value: file\nworking_directory: from_file\n")
+
+    with pytest.warns(DeprecationWarning, match=r"prepare_config\(\) is deprecated"):
+        config = prepare_config(
+            config_path,
+            overwrite_config={"value": "legacy override"},
+            load_config_kwargs={"parent_config": {"parent_only": "parent", "working_directory": "from_parent"}},
+        )
+
+    assert config.value == "legacy override"
+    assert config.parent_only == "parent"
+    assert config.working_directory == "from_parent"

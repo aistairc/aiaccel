@@ -13,7 +13,7 @@ import shlex
 
 from omegaconf import DictConfig
 
-from aiaccel.config import prepare_config, print_config
+from aiaccel.config import load_config, print_config
 from aiaccel.job.backends.backend import JobArguments, JobBackend
 
 
@@ -45,7 +45,7 @@ class ShellBackend(JobBackend[ShellArguments]):
         if path is None:
             path = Path(str(resources.files("aiaccel.job.apps.config") / cls.config_name))
 
-        config = cast(DictConfig, prepare_config(Path(path)))
+        config = cast(DictConfig, load_config(Path(path)))
 
         if args.print_config:
             print_config(config)

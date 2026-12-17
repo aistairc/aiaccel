@@ -68,10 +68,10 @@ Internally, ``aiaccel-hpo optimize`` is roughly equivalent to the following:
         config_filename = args.config
         working_directory = args.config.parent.resolve()
 
-    config = prepare_config(
+    config = load_config(
         config_filename=config_filename,
-        working_directory=working_directory,
-        overwrite_config=oc.from_cli(oc_args),
+        parent_overrides={"working_directory": working_directory},
+        cli_overrides=oc.from_cli(oc_args),
     )
 
     if len(args.command) > 0:

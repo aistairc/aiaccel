@@ -50,7 +50,7 @@ def test_load_checkpoint_filename_has_no_extension(tmp_path: Path) -> None:
         }
     )
 
-    with patch("aiaccel.torch.lightning.ckpt.prepare_config", return_value=config):
+    with patch("aiaccel.torch.lightning.ckpt.load_config", return_value=config):
         model, returned_config = load_checkpoint(tmp_path, device="cpu")
 
     assert isinstance(model, DummyModel)
@@ -72,7 +72,7 @@ def test_load_checkpoint_merges_loading_options(tmp_path: Path) -> None:
     )
     overwrite_config = {"task": {"custom_setting": "keep"}}
     with (
-        patch("aiaccel.torch.lightning.ckpt.prepare_config", return_value=config) as prepare,
+        patch("aiaccel.torch.lightning.ckpt.load_config", return_value=config) as load,
         patch("aiaccel.torch.lightning.ckpt.instantiate", return_value=DummyModel()) as instantiate,
     ):
         load_checkpoint(
@@ -83,7 +83,7 @@ def test_load_checkpoint_merges_loading_options(tmp_path: Path) -> None:
             weights_only=True,
         )
 
-    merged = prepare.call_args.kwargs["overwrite_config"]
+    merged = load.call_args.kwargs["cli_overrides"]
     assert OmegaConf.to_container(merged) == {"task": {"custom_setting": "keep", "strict": False, "weights_only": True}}
     assert overwrite_config == {"task": {"custom_setting": "keep"}}
     assert instantiate.call_args.kwargs["map_location"] == "cpu"
@@ -111,7 +111,7 @@ def test_load_checkpoint_suppresses_only_key_warnings(tmp_path: Path) -> None:
         return DummyModel()
 
     with (
-        patch("aiaccel.torch.lightning.ckpt.prepare_config", return_value=config),
+        patch("aiaccel.torch.lightning.ckpt.load_config", return_value=config),
         patch("aiaccel.torch.lightning.ckpt.instantiate", side_effect=instantiate_with_warnings),
         patch("aiaccel.torch.lightning.ckpt.logger.warning") as warning_log,
         warnings.catch_warnings(record=True) as caught,
@@ -128,7 +128,7 @@ def test_load_checkpoint_warns_when_strict_true(tmp_path: Path) -> None:
         {"checkpoint_filename": "model", "task": {"_target_": f"{__name__}.DummyModel", "strict": True}}
     )
     with (
-        patch("aiaccel.torch.lightning.ckpt.prepare_config", return_value=config),
+        patch("aiaccel.torch.lightning.ckpt.load_config", return_value=config),
         patch("aiaccel.torch.lightning.ckpt.instantiate", return_value=DummyModel()),
         patch("aiaccel.torch.lightning.ckpt.logger.warning") as warning_log,
     ):

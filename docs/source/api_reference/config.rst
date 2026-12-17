@@ -12,11 +12,14 @@
     :toctree: generated/
 
     setup_omegaconf
-    prepare_config
     load_config
+    load_config_file
+    merge_config
     print_config
+    save_config
     resolve_inherit
     pathlib2str_config
+    prepare_config
 
 ***************
  Git Utilities
