@@ -210,18 +210,20 @@ uncommitted changes. Packages that are not Git repositories, or that are ignored
 ***************
 
 ``aiaccel/config/apps/`` ships small CLIs to streamline common config operations.
+Subcommand names use hyphens instead of the underscores in the module names (e.g.,
+``check_git.py`` runs as ``aiaccel-config check-git``).
 
-``check_git``
+``check-git``
     Inspect the Git status of every package referenced by ``_target_``.
 
     .. code-block:: bash
 
-        aiaccel-config check_git config.yaml
+        aiaccel-config check-git config.yaml
 
     When changes are detected, the tool prints the output of
     :func:`~aiaccel.config.print_git_status` and exits with status ``1``.
 
-``get_value``
+``get-value``
     Fetch a key using `OmegaConf's select
     <https://omegaconf.readthedocs.io/en/latest/usage.html#access-and-traversal>`_
     syntax, which is handy when you need a value after ``_inherit_`` has been fully
@@ -229,7 +231,7 @@ uncommitted changes. Packages that are not Git repositories, or that are ignored
 
     .. code-block:: bash
 
-        aiaccel-config get_value config.yaml params.x1.low
+        aiaccel-config get-value config.yaml params.x1.low
 
 *****************
  Further reading

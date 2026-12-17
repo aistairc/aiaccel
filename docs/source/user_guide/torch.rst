@@ -48,9 +48,6 @@ Internally, ``aiaccel-torch train`` is roughly equivalent to the following:
     )
     print_git_status(collect_git_status_from_config(config))
 
-    if "seed" in config:
-        lt.seed_everything(config.seed, workers=True)
-
     trainer = instantiate(config.trainer)
     trainer.fit(
         model=instantiate(config.task),
@@ -62,6 +59,30 @@ The actual CLI wraps argument parsing around this flow, but the important idea i
 the resolved YAML is what the training run uses. CLI overrides such as
 ``datamodule.batch_size=256`` are merged before objects are instantiated, matching the
 workflow shown in :doc:`config`.
+
+Random seeds and DDP
+====================
+
+Set the top-level ``seed`` option (e.g., ``seed: 42``) to enable seeding.
+
+.. versionchanged:: 2026.5.0
+
+    The CLI started using ``seed + rank`` instead of the common seed used since version
+    2025.12.1.
+
+.. versionchanged:: 2026.12.0
+
+    The CLI uses a common seed across ranks again to ensure consistent shuffling with
+    DistributedSampler. By default, it automatically adds a
+    :class:`~aiaccel.torch.lightning.callbacks.RankSeedCallback` to set rank-specific
+    process RNGs at the start of DDP training without changing the sampler seed
+    (``seed_mode: per_rank``).
+
+    To reproduce previous seeding behavior, set ``seed_mode`` in the config:
+
+    - ``seed_mode: shared``: reproduce the behavior from 2025.12.1 to 2026.4.0.
+    - ``seed_mode: legacy``: reproduce the behavior introduced in 2026.5.0. This may
+      cause duplicated or missing samples with a shuffled DistributedSampler.
 
 Composing the config
 ====================

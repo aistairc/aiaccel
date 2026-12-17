@@ -55,6 +55,7 @@ jobs:
     permissions:
       contents: write
       id-token: write
+      pull-requests: read
 
     steps:
       - uses: actions/checkout@v5
@@ -78,6 +79,16 @@ jobs:
         run: |
           pixi run -e gh-actions hatch build
 
+      - name: Generate release notes
+        uses: orhun/git-cliff-action@v4
+        with:
+          config: cliff.toml
+          args: --current --strip all
+        env:
+          OUTPUT: release-notes.md
+          GITHUB_REPO: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
 
@@ -87,4 +98,4 @@ jobs:
         run: |
           gh release create ${{ needs.check_commits.outputs.tag }} \
             --title ${{ needs.check_commits.outputs.tag }} \
-            --notes "Release created automatically by GitHub Actions"
+            --notes-file release-notes.md

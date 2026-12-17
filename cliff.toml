@@ -1,0 +1,62 @@
+[changelog]
+body = '''
+{% set owner = remote.github.owner | default(value="") -%}
+{% set name = remote.github.repo | default(value="") -%}
+{% set repo = "https://github.com/" ~ owner ~ "/" ~ name -%}
+{% for group, commits in commits | group_by(attribute="group") %}
+### {{ group | striptags | trim }}
+{% for commit in commits -%}
+{% set subject = commit.message | split(pat="\n") | first | trim -%}
+- {% if owner and name and commit.remote.pr_number %}{% if commit.remote.pr_title %}{{ commit.remote.pr_title }}{% else %}{{ subject }}{% endif %} ([#{{ commit.remote.pr_number }}]({{ repo }}/pull/{{ commit.remote.pr_number }})){% elif owner and name %}{{ subject }} ([{{ commit.id | truncate(length=7, end="") }}]({{ repo }}/commit/{{ commit.id }})){% else %}{{ subject }} ({{ commit.id | truncate(length=7, end="") }}){% endif %}
+{% endfor %}
+{% endfor %}
+{% if owner and name and previous.version and version %}
+**Full Changelog**: {{ repo }}/compare/{{ previous.version }}...{{ version }}
+{% endif %}
+'''
+trim = true
+
+[git]
+conventional_commits = false
+filter_unconventional = false
+split_commits = false
+filter_commits = false
+commit_parsers = [
+    # Breaking changes take precedence over all other categories.
+    { message = '(?i)^\s*(breaking\b|[a-z]+\([^\r\n)]+\)!:|[a-z]+!:)', group = "<!-- 0 --> Breaking Changes" },
+    { message = '(?m)^BREAKING[ -]CHANGE:', group = "<!-- 0 --> Breaking Changes" },
+    { field = "remote.pr_labels", pattern = "^breaking-change$", group = "<!-- 0 --> Breaking Changes" },
+
+    # GitHub PR labels take precedence over non-breaking commit prefixes.
+    { field = "remote.pr_labels", pattern = "^enhancement$", group = "<!-- 1 --> Features" },
+    { field = "remote.pr_labels", pattern = "^bug$", group = "<!-- 2 --> Bug Fixes" },
+    { field = "remote.pr_labels", pattern = "^documentation$", group = "<!-- 3 --> Documentation" },
+    { field = "remote.pr_labels", pattern = "^test$", group = "<!-- 4 --> Tests" },
+    { field = "remote.pr_labels", pattern = "^refactoring$", group = "<!-- 5 --> Refactoring" },
+    { field = "remote.pr_labels", pattern = "^performance$", group = "<!-- 6 --> Performance" },
+    { field = "remote.pr_labels", pattern = "^maintenance$", group = "<!-- 7 --> Maintenance" },
+
+    # Explicit Conventional Commits prefixes.
+    { message = '(?i)^\s*feat(\([^\r\n)]+\))?:', group = "<!-- 1 --> Features" },
+    { message = '(?i)^\s*fix(\([^\r\n)]+\))?:', group = "<!-- 2 --> Bug Fixes" },
+    { message = '(?i)^\s*docs(\([^\r\n)]+\))?:', group = "<!-- 3 --> Documentation" },
+    { message = '(?i)^\s*test(\([^\r\n)]+\))?:', group = "<!-- 4 --> Tests" },
+    { message = '(?i)^\s*refactor(\([^\r\n)]+\))?:', group = "<!-- 5 --> Refactoring" },
+    { message = '(?i)^\s*perf(\([^\r\n)]+\))?:', group = "<!-- 6 --> Performance" },
+    { message = '(?i)^\s*(ci|chore|build|style)(\([^\r\n)]+\))?:', group = "<!-- 7 --> Maintenance" },
+
+    # Natural-language commit subjects.
+    { message = '(?i)^\s*(add|update|fix|improve)\s+tests\b', group = "<!-- 4 --> Tests" },
+    { message = '(?i)^\s*(add|update|fix|improve)\s+(readme|docs|documentation)\b', group = "<!-- 3 --> Documentation" },
+    { message = '(?i)^\s*(feat|add|support|implement|enable)\b', group = "<!-- 1 --> Features" },
+    { message = '(?i)^\s*(fix|bugfix)\b', group = "<!-- 2 --> Bug Fixes" },
+    { message = '(?i)^\s*(doc|docs|document)\b', group = "<!-- 3 --> Documentation" },
+    { message = '(?i)^\s*(test|tests)\b', group = "<!-- 4 --> Tests" },
+    { message = '(?i)^\s*(refactor|reorganize|restructure)\b', group = "<!-- 5 --> Refactoring" },
+    { message = '(?i)^\s*(perf|optimize)\b', group = "<!-- 6 --> Performance" },
+    { message = '(?i)^\s*(ci|chore|build|style|lint|ruff|bump)\b', group = "<!-- 7 --> Maintenance" },
+
+    # Keep unmatched commits in the release notes.
+    { message = '.*', group = "<!-- 8 --> Other Changes" },
+]
+sort_commits = "oldest"

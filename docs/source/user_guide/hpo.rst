@@ -92,6 +92,7 @@ Internally, ``aiaccel-hpo optimize`` is roughly equivalent to the following:
             pool.submit(
                 subprocess.run,
                 shlex.join(config.command).format(
+                    config=config,
                     out_filename=out_filename,
                     job_name=f"trial_{trial.number:0>6}",
                     **params.suggest_hparams(trial),
@@ -105,9 +106,10 @@ Internally, ``aiaccel-hpo optimize`` is roughly equivalent to the following:
             study.tell(trial, y)
 
 ``aiaccel-hpo`` expands placeholders such as ``{x1}``, ``{x2}``, ``{out_filename}``,
-``{job_name}``, and ``{working_directory}`` when launching each worker. The objective
-script writes its result to ``out_filename``, and the optimizer feeds that JSON value
-back to :meth:`optuna.study.Study.tell`.
+``{job_name}``, and ``{config.working_directory}`` when launching each worker. Values in
+the merged config are available as ``{config.<key>}``. The objective script writes its
+result to ``out_filename``, and the optimizer feeds that JSON value back to
+:meth:`optuna.study.Study.tell`.
 
 Configuring optimizer behavior
 ==============================
@@ -158,7 +160,8 @@ Extend this file or inherit from it via ``_base_`` to describe your objective.
     - - ``command``
       - Token list such as ``["python", "train.py", "--lr={lr}", "{out_filename}"]``
       - ``aiaccel-hpo`` joins the list, interpolates ``{param}``, ``{out_filename}``,
-        ``{working_directory}``, ``{job_name}``, and runs it via :func:`subprocess.run`.
+        ``{job_name}``, ``{config.<key>}`` (e.g. ``{config.working_directory}``), and
+        runs it via :func:`subprocess.run`.
     - - Run control
       - ``n_trials``, ``n_max_jobs``, ``working_directory``, ``db_filename``
       - Limit total evaluations, cap concurrent workers, choose the artifact root, and
@@ -180,8 +183,9 @@ Practical reminders for day-to-day runs:
   read.
 - Store datasets or checkpoints beneath ``working_directory`` when possible so each run
   stays self-contained.
-- Point Optuna's visualization or dashboard tools at ``{working_directory}/optuna.db``
-  to inspect intermediate results and resume safely.
+- Point Optuna's visualization or dashboard tools at ``db_filename`` (``optuna.db``
+  under ``working_directory`` by default) to inspect intermediate results and resume
+  safely.
 
 *****************
  Advanced Topics
@@ -206,8 +210,12 @@ it:
   shrink steps can run in parallel when ``n_max_jobs`` > 1.
 
 These traits make Nelder-Mead a strong fit for simulation-heavy or hardware-in-the-loop
-use cases where the number of tunable knobs is small but each trial is costly. Refer to
-the dedicated documentation for usage details and configuration options.
+use cases where the number of tunable knobs is small but each trial is costly. See
+:class:`~aiaccel.hpo.optuna.samplers.NelderMeadSampler` for constructor options such as
+``search_space``, ``coeff``, ``block``, and ``sub_sampler``, and
+`examples/hpo/nelder_mead
+<https://github.com/aistairc/aiaccel/tree/main/examples/hpo/nelder_mead>`_ for runnable
+scripts covering basic, parallel, enqueue, and sub-sampler usage.
 
 *****************
  Further Reading
