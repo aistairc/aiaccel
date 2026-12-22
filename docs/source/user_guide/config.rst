@@ -79,28 +79,28 @@ configuration layers from lowest to highest priority:
 
 - ``defaults`` (including generated ``config_path`` and ``working_directory`` values);
 - the YAML file and its recursively loaded ``_base_`` files;
-- ``parent_overrides``;
+- ``overrides``;
 - ``cli_overrides``.
 
 For a key present in multiple layers, the rightmost applicable layer wins. The resulting
-priority is ``cli_overrides > parent_overrides > configuration file > defaults``.
-Earlier files in a ``_base_`` list take precedence over later files, while the current
-YAML file takes precedence over every base.
+priority is ``cli_overrides > overrides > configuration file > defaults``. Earlier files
+in a ``_base_`` list take precedence over later files, while the current YAML file takes
+precedence over every base.
 
 The loader performs these steps:
 
 - calls :func:`~aiaccel.config.setup_omegaconf` to register aiaccel's custom resolvers;
 - calls :func:`~aiaccel.config.load_config_file` to read the YAML file and resolve
-  ``_base_`` recursively;
-- merges the layers in the order described above;
+  ``_base_`` recursively, applying ``overrides`` before resolving base paths;
+- merges ``defaults``, the loaded configuration, and ``cli_overrides`` in that order;
 - optionally prints the merged config before resolving ``_inherit_``;
 - calls :func:`~aiaccel.config.resolve_inherit` to expand ``_inherit_`` references;
 - optionally saves the resolved config.
 
 ``prepare_config`` remains as a deprecated compatibility wrapper. The former low-level
 ``load_config(config_filename, parent_config=...)`` API is now named
-``load_config_file(config_filename, parent_config=...)``; update direct low-level
-callers to use that name. ``load_config`` is now the complete high-level loading API.
+``load_config_file(config_filename, overrides=...)``; update direct low-level callers to
+use that name. ``load_config`` is now the complete high-level loading API.
 
 Using ``_base_`` to inherit files
 =================================

@@ -70,7 +70,7 @@ Internally, ``aiaccel-hpo optimize`` is roughly equivalent to the following:
 
     config = load_config(
         config_filename=config_filename,
-        parent_overrides={"working_directory": working_directory},
+        overrides={"working_directory": working_directory},
         cli_overrides=oc.from_cli(oc_args),
     )
 

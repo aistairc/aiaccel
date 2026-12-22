@@ -60,7 +60,7 @@ Typical usages:
 
     config = load_config(
         config_filename=args.config,
-        parent_overrides={"working_directory": working_directory},
+        overrides={"working_directory": working_directory},
         cli_overrides=oc.from_cli(oc_args),
     )
 

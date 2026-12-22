@@ -226,7 +226,7 @@ model:
     assert config == expected_config
 
 
-def test_load_config_with_parent_config(tmp_path: Path) -> None:
+def test_load_config_with_overrides(tmp_path: Path) -> None:
     base_path = tmp_path / "base.yaml"
     base_path.write_text(
         """
@@ -249,9 +249,9 @@ model:
 """.lstrip()
     )
 
-    parent_config = {"model": {"optimizer": {"lr": 0.01}}}
+    overrides = {"model": {"optimizer": {"lr": 0.01}}}
 
-    config = load_config_file(config_path, parent_config=parent_config)
+    config = load_config_file(config_path, overrides=overrides)
 
     assert config == {
         "model": {

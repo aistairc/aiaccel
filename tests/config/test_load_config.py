@@ -27,7 +27,7 @@ def test_load_config(tmp_path: Path) -> None:
 
 
 def test_load_config_merge_precedence(tmp_path: Path) -> None:
-    """CLI > parent > user config > base config > defaults."""
+    """CLI overrides > overrides > user config > base config > defaults."""
     base_path = tmp_path / "base.yaml"
     base_path.write_text(
         """
@@ -50,7 +50,7 @@ config_only: config
         config_path,
         defaults={"value": "default", "default_only": "default"},
         cli_overrides={"value": "overwrite", "overwrite_only": "overwrite"},
-        parent_overrides={"value": "parent", "parent_only": "parent"},
+        overrides={"value": "parent", "parent_only": "parent"},
     )
 
     expected_config = {
@@ -74,7 +74,7 @@ def test_load_config_layer_priority_for_working_directory(tmp_path: Path) -> Non
     config = load_config(
         config_path,
         defaults={"working_directory": "defaults"},
-        parent_overrides={"working_directory": "parent"},
+        overrides={"working_directory": "parent"},
         cli_overrides={"working_directory": "cli"},
     )
 
@@ -134,7 +134,7 @@ child:
     save_dir = tmp_path / "saved"
     config = load_config(
         config_path,
-        parent_overrides={"working_directory": tmp_path},
+        overrides={"working_directory": tmp_path},
         save_config_enabled=True,
         save_directory=save_dir,
         save_filename="custom.yaml",
