@@ -55,7 +55,8 @@ Typical usages:
     overrides = None
     if args.config is None:
         args.config = resources.files(f"{__package__}.config") / "default.yaml"
-        overrides = {"working_directory": Path.cwd().resolve() / f"aiaccel-hpo_{datetime.now():%Y-%m-%d-%H-%M-%S}"}
+        working_directory = Path.cwd().resolve() / f"aiaccel-hpo_{datetime.now():%Y-%m-%d-%H-%M-%S}"
+        overrides = {"working_directory": str(working_directory)}
 
     config = load_config(
         config_filename=args.config,
