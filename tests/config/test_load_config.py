@@ -26,8 +26,16 @@ def test_load_config(tmp_path: Path) -> None:
     assert config.working_directory == str(tmp_path)
 
 
+def test_load_config_list_root(tmp_path: Path) -> None:
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text("- file\n")
+
+    with pytest.raises(TypeError, match="Cannot merge"):
+        load_config(config_path, overrides=["override"])
+
+
 def test_load_config_merge_precedence(tmp_path: Path) -> None:
-    """CLI overrides > overrides > user config > base config > defaults."""
+    """CLI overrides > overrides > user config > base config."""
     base_path = tmp_path / "base.yaml"
     base_path.write_text(
         """
@@ -48,7 +56,6 @@ config_only: config
 
     config = load_config(
         config_path,
-        defaults={"value": "default", "default_only": "default"},
         cli_overrides={"value": "overwrite", "overwrite_only": "overwrite"},
         overrides={"value": "parent", "parent_only": "parent"},
     )
@@ -59,7 +66,6 @@ config_only: config
         "config_only": "config",
         "parent_only": "parent",
         "overwrite_only": "overwrite",
-        "default_only": "default",
         "config_path": str(config_path),
         "working_directory": str(tmp_path),
     }
@@ -81,42 +87,58 @@ def test_load_config_path_overrides(tmp_path: Path, use_cli_overrides: bool) -> 
     assert config.working_directory == expected
 
 
-@pytest.mark.parametrize("define_in_file", [False, True])
-def test_load_config_generated_overrides(tmp_path: Path, define_in_file: bool) -> None:
+@pytest.mark.parametrize("define_config_path", [False, True])
+@pytest.mark.parametrize("define_working_directory", [False, True])
+def test_load_config_path_defaults(tmp_path: Path, define_config_path: bool, define_working_directory: bool) -> None:
     (tmp_path / "base.yaml").write_text("config_path: from_base\nworking_directory: from_base\n")
     config_path = tmp_path / "config.yaml"
     config_text = "_base_: base.yaml\n"
-    if define_in_file:
-        config_text += "config_path: from_file\nworking_directory: from_file\n"
+    if define_config_path:
+        config_text += "config_path: from_file\n"
+    if define_working_directory:
+        config_text += "working_directory: from_file\n"
     config_path.write_text(config_text)
 
-    config = load_config(
-        config_path,
-        defaults={"config_path": "from_defaults", "working_directory": "from_defaults"},
-    )
+    config = load_config(config_path)
+
+    assert config.config_path == ("from_file" if define_config_path else str(config_path))
+    assert config.working_directory == ("from_file" if define_working_directory else str(tmp_path.resolve()))
+
+
+def test_load_config_missing_paths(tmp_path: Path) -> None:
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text("config_path: ???\nworking_directory: ???\n")
+
+    config = load_config(config_path)
 
     assert config.config_path == str(config_path)
     assert config.working_directory == str(tmp_path.resolve())
 
 
-def test_load_config_base_with_generated_paths(tmp_path: Path) -> None:
-    base_dir = tmp_path / "bases"
-    base_dir.mkdir()
-    (base_dir / "base.yaml").write_text("_base_: ${config_path}.base.yaml\ndata_directory: ${working_directory}/data\n")
-    (tmp_path / "config.yaml.base.yaml").write_text("value: base\n")
+@pytest.mark.parametrize("define_paths", [False, True])
+def test_load_config_base_with_paths(tmp_path: Path, define_paths: bool) -> None:
     config_path = tmp_path / "config.yaml"
-    config_path.write_text(
+    working_directory = tmp_path / "custom" if define_paths else tmp_path.resolve()
+    source_config = tmp_path / "custom.yaml" if define_paths else config_path
+    base_dir = working_directory / "bases"
+    base_dir.mkdir(parents=True)
+    (base_dir / "base.yaml").write_text("_base_: ${config_path}.base.yaml\ndata_directory: ${working_directory}/data\n")
+    Path(f"{source_config}.base.yaml").write_text("value: base\n")
+    config_text = (
         "_base_: ${working_directory}/bases/base.yaml\n"
         "output_directory: ${working_directory}/outputs\n"
         "source_config: ${config_path}\n"
     )
+    if define_paths:
+        config_text += f"config_path: {source_config}\nworking_directory: {working_directory}\n"
+    config_path.write_text(config_text)
 
     config = load_config(config_path)
 
     assert config.value == "base"
-    assert config.data_directory == str(tmp_path.resolve() / "data")
-    assert config.output_directory == str(tmp_path.resolve() / "outputs")
-    assert config.source_config == str(config_path)
+    assert config.data_directory == str(working_directory / "data")
+    assert config.output_directory == str(working_directory / "outputs")
+    assert config.source_config == str(source_config)
     assert "_base_" not in config
 
 
@@ -253,6 +275,16 @@ child:
     assert config.child == {"base_only": "base", "child_only": "child"}
 
 
+def test_base_with_working_directory(tmp_path: Path) -> None:
+    (tmp_path / "base.yaml").write_text("value: base\n")
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text("_base_: ${working_directory}/base.yaml\n")
+
+    config = load_config(config_path)
+
+    assert config.value == "base"
+
+
 def test_prepare_config_legacy_compatibility(tmp_path: Path) -> None:
     config_path = tmp_path / "config.yaml"
     config_path.write_text("value: file\nworking_directory: from_file\n")
@@ -267,3 +299,14 @@ def test_prepare_config_legacy_compatibility(tmp_path: Path) -> None:
     assert config.value == "legacy override"
     assert config.parent_only == "parent"
     assert config.working_directory == "from_parent"
+
+
+def test_prepare_config_legacy_path_priority(tmp_path: Path) -> None:
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text("config_path: from_file\nworking_directory: from_file\n")
+
+    with pytest.warns(DeprecationWarning, match=r"prepare_config\(\) is deprecated"):
+        config = prepare_config(config_path)
+
+    assert config.config_path == str(config_path)
+    assert config.working_directory == str(tmp_path.resolve())

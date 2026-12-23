@@ -262,3 +262,49 @@ model:
             },
         }
     }
+
+
+def test_load_config_with_base_interpolation(tmp_path: Path) -> None:
+    (tmp_path / "base1.yaml").write_text("nested_base: grand_base.yaml\nvalue: base1\n")
+    base_dir = tmp_path / "bases"
+    base_dir.mkdir()
+    (base_dir / "base2.yaml").write_text("_base_: ${nested_base}\nvalue: base2\n")
+    (base_dir / "grand_base.yaml").write_text("grand_base_only: grand_base\n")
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text("_base_: [base1.yaml, bases/base2.yaml]\n")
+
+    config = load_config_file(config_path)
+
+    assert config == {"nested_base": "grand_base.yaml", "value": "base1", "grand_base_only": "grand_base"}
+
+
+def test_load_config_file_defaults(tmp_path: Path) -> None:
+    (tmp_path / "base.yaml").write_text("_base_: ${nested_base}\nvalue: base\nbase_only: base\nbase_or_default: base\n")
+    (tmp_path / "grand_base.yaml").write_text("grand_base_only: grand_base\n")
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text("value: file\nfile_or_default: file\nfile_only: file\n")
+
+    config = load_config_file(
+        config_path,
+        defaults={
+            "_base_": "base.yaml",
+            "nested_base": "grand_base.yaml",
+            "value": "default",
+            "file_or_default": "default",
+            "base_or_default": "default",
+            "default_only": "default",
+        },
+        overrides={"value": "override", "override_only": "override"},
+    )
+
+    assert config == {
+        "nested_base": "grand_base.yaml",
+        "value": "override",
+        "file_or_default": "file",
+        "file_only": "file",
+        "base_or_default": "default",
+        "default_only": "default",
+        "override_only": "override",
+        "base_only": "base",
+        "grand_base_only": "grand_base",
+    }

@@ -9,6 +9,7 @@ import shutil
 import subprocess
 
 from hydra.utils import instantiate
+from omegaconf import OmegaConf as oc  # noqa: N813
 
 import pytest
 
@@ -45,6 +46,20 @@ def test_from_config(workspace_factory: Callable[..., AbstractContextManager[Pat
         config = load_config(workspace / "merged_config.yaml")
         study = instantiate(config.study)
         assert len(study.get_trials()) == 15
+
+
+def test_from_config_working_directory(workspace_factory: Callable[..., AbstractContextManager[Path]]) -> None:
+    with workspace_factory() as workspace:
+        config_path = workspace / "config.yaml"
+        working_directory = workspace / "custom"
+        config = oc.merge(oc.load(config_path), {"working_directory": str(working_directory), "n_trials": 0})
+        oc.save(config, config_path)
+
+        subprocess.run("aiaccel-hpo optimize --config=config.yaml", shell=True, check=True)
+
+        assert (working_directory / "optuna.db").exists()
+        assert (working_directory / "merged_config.yaml").exists()
+        assert not (workspace / "merged_config.yaml").exists()
 
 
 def test_from_cli(workspace_factory: Callable[..., AbstractContextManager[Path]]) -> None:

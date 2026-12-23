@@ -147,7 +147,6 @@ def prepare_config(
 def load_config(
     config_filename: str | Path,
     *,
-    defaults: DictConfig | ListConfig | dict[Any, Any] | list[Any] | None = None,
     overrides: DictConfig | ListConfig | dict[Any, Any] | list[Any] | None = None,
     cli_overrides: DictConfig | ListConfig | dict[Any, Any] | list[Any] | None = None,
     print_config_enabled: bool = False,
@@ -159,29 +158,26 @@ def load_config(
     """Load, merge, and prepare a configuration for use.
 
     Merge priority, from highest to lowest, is ``cli_overrides``,
-    ``overrides``, automatically generated ``config_path`` and ``working_directory``
-    values, the configuration file (including ``_base_`` files), and ``defaults``.
+    ``overrides``, the initial configuration file, automatically generated
+    ``config_path`` and ``working_directory`` values, and ``_base_`` files.
 
-    For mapping configurations, the generated path values and ``overrides`` are
-    merged before resolving ``_base_``. ``cli_overrides`` are merged after resolving
-    ``_base_``, so they do not affect the selection of base files.
+    For mapping configurations, the generated path values fill in unspecified
+    paths in the initial file. They and ``overrides`` are applied before resolving
+    ``_base_``. ``cli_overrides`` are merged after resolving ``_base_``, so they do
+    not affect the selection of base files.
 
     The optional print occurs before ``_inherit_`` resolution. Saving occurs
     after resolution.
     """
     setup_omegaconf()
-    # Only mapping configurations can contain generated path keys.
-    if not isinstance(overrides, (ListConfig, list)):
-        generated_overrides = oc.create(
-            {
-                "config_path": str(config_filename),
-                "working_directory": str(Path(config_filename).parent.resolve()),
-            }
-        )
-        overrides = merge_config(generated_overrides, overrides)
+    defaults = {
+        "config_path": str(config_filename),
+        "working_directory": str(Path(config_filename).parent.resolve()),
+    }
 
-    file_config = load_config_file(config_filename, overrides=overrides)
-    config = merge_config(defaults if defaults is not None else {}, file_config, cli_overrides)
+    config = load_config_file(config_filename, overrides=overrides, defaults=defaults)
+    # Preserve the mapping-root requirement of the high-level loader.
+    config = merge_config({}, config, cli_overrides)
 
     if print_config_enabled:
         print_config(config, **(print_config_kwargs or {}))
@@ -197,16 +193,24 @@ def load_config(
 def load_config_file(
     config_filename: str | Path,
     overrides: DictConfig | ListConfig | dict[Any, Any] | list[Any] | None = None,
+    *,
+    defaults: DictConfig | dict[Any, Any] | None = None,
 ) -> DictConfig | ListConfig:
     """Load a YAML configuration and recursively resolve its ``_base_`` files.
 
-    Overrides are applied before resolving ``_base_`` and take precedence over
-    the loaded configuration. Earlier base files take precedence over later ones.
+    Defaults and overrides are applied before resolving ``_base_``. The loaded
+    file takes precedence over defaults, and overrides take precedence over both.
+    Earlier base files take precedence over later ones.
 
     Args:
         config_filename (str | Path): Path to the configuration
         overrides (DictConfig | ListConfig | dict[Any, Any] | list[Any] | None):
             Configuration merged into the loaded file before resolving ``_base_``.
+        defaults (DictConfig | dict[Any, Any] | None):
+            Default values for the initial mapping configuration. These are not
+            applied to list configurations or passed to recursive calls. Initial
+            file values take precedence over defaults, which take precedence over
+            values in base files.
 
     Returns:
         DictConfig | ListConfig: The configuration with ``_base_`` files merged.
@@ -218,10 +222,11 @@ def load_config_file(
     if not config_filename.is_absolute():
         config_filename = Path.cwd() / config_filename
 
-    if overrides is None:
-        overrides = {}
+    config = oc.load(config_filename)
+    if defaults is not None and isinstance(config, DictConfig):
+        config = merge_config(defaults, config)
 
-    config = oc.merge(oc.load(config_filename), overrides)
+    config = merge_config(config, overrides if overrides is not None else {})
 
     if isinstance(config, DictConfig) and "_base_" in config:
         # process _base_

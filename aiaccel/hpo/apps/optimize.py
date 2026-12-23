@@ -52,15 +52,14 @@ Typical usages:
     args = parser.parse_args()
 
     # load config
+    overrides = None
     if args.config is None:
         args.config = resources.files(f"{__package__}.config") / "default.yaml"
-        working_directory = Path.cwd().resolve() / f"aiaccel-hpo_{datetime.now():%Y-%m-%d-%H-%M-%S}"
-    else:
-        working_directory = args.config.parent.resolve()
+        overrides = {"working_directory": Path.cwd().resolve() / f"aiaccel-hpo_{datetime.now():%Y-%m-%d-%H-%M-%S}"}
 
     config = load_config(
         config_filename=args.config,
-        overrides={"working_directory": working_directory},
+        overrides=overrides,
         cli_overrides=oc.from_cli(oc_args),
     )
 
