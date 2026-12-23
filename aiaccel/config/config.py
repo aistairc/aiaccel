@@ -159,32 +159,29 @@ def load_config(
     """Load, merge, and prepare a configuration for use.
 
     Merge priority, from highest to lowest, is ``cli_overrides``,
-    ``overrides``, the configuration file (including ``_base_`` files),
-    and ``defaults``. Automatically generated ``config_path`` and
-    ``working_directory`` values are part of ``defaults`` and can be overridden
-    by the file or either overrides layer.
+    ``overrides``, automatically generated ``config_path`` and ``working_directory``
+    values, the configuration file (including ``_base_`` files), and ``defaults``.
 
-    ``overrides`` are merged before resolving ``_base_``; ``cli_overrides``
-    are merged after resolving ``_base_``.
+    For mapping configurations, the generated path values and ``overrides`` are
+    merged before resolving ``_base_``. ``cli_overrides`` are merged after resolving
+    ``_base_``, so they do not affect the selection of base files.
 
     The optional print occurs before ``_inherit_`` resolution. Saving occurs
     after resolution.
     """
     setup_omegaconf()
-    file_config = load_config_file(config_filename, overrides=overrides)
-
-    if isinstance(file_config, DictConfig):
-        generated_defaults: DictConfig | None = oc.create(
+    # Only mapping configurations can contain generated path keys.
+    if not isinstance(overrides, (ListConfig, list)):
+        generated_overrides = oc.create(
             {
                 "config_path": str(config_filename),
                 "working_directory": str(Path(config_filename).parent.resolve()),
             }
         )
-    else:
-        generated_defaults = None
+        overrides = merge_config(generated_overrides, overrides)
 
-    config_defaults = merge_config(generated_defaults, defaults)
-    config = merge_config(config_defaults, file_config, cli_overrides)
+    file_config = load_config_file(config_filename, overrides=overrides)
+    config = merge_config(defaults if defaults is not None else {}, file_config, cli_overrides)
 
     if print_config_enabled:
         print_config(config, **(print_config_kwargs or {}))

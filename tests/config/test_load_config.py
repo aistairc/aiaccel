@@ -67,28 +67,82 @@ config_only: config
     assert config == expected_config
 
 
-def test_load_config_layer_priority_for_working_directory(tmp_path: Path) -> None:
-    config_path = tmp_path / "config.yaml"
-    config_path.write_text("working_directory: file\n")
-
-    config = load_config(
-        config_path,
-        defaults={"working_directory": "defaults"},
-        overrides={"working_directory": "parent"},
-        cli_overrides={"working_directory": "cli"},
-    )
-
-    assert config.working_directory == "cli"
-
-
-def test_load_config_file_overrides_generated_defaults(tmp_path: Path) -> None:
+@pytest.mark.parametrize("use_cli_overrides", [False, True])
+def test_load_config_path_overrides(tmp_path: Path, use_cli_overrides: bool) -> None:
     config_path = tmp_path / "config.yaml"
     config_path.write_text("config_path: from_file\nworking_directory: from_file\n")
 
+    overrides = {"config_path": "from_overrides", "working_directory": "from_overrides"}
+    cli_overrides = {"config_path": "from_cli", "working_directory": "from_cli"} if use_cli_overrides else None
+    config = load_config(config_path, overrides=overrides, cli_overrides=cli_overrides)
+
+    expected = "from_cli" if use_cli_overrides else "from_overrides"
+    assert config.config_path == expected
+    assert config.working_directory == expected
+
+
+@pytest.mark.parametrize("define_in_file", [False, True])
+def test_load_config_generated_overrides(tmp_path: Path, define_in_file: bool) -> None:
+    (tmp_path / "base.yaml").write_text("config_path: from_base\nworking_directory: from_base\n")
+    config_path = tmp_path / "config.yaml"
+    config_text = "_base_: base.yaml\n"
+    if define_in_file:
+        config_text += "config_path: from_file\nworking_directory: from_file\n"
+    config_path.write_text(config_text)
+
+    config = load_config(
+        config_path,
+        defaults={"config_path": "from_defaults", "working_directory": "from_defaults"},
+    )
+
+    assert config.config_path == str(config_path)
+    assert config.working_directory == str(tmp_path.resolve())
+
+
+def test_load_config_base_with_generated_paths(tmp_path: Path) -> None:
+    base_dir = tmp_path / "bases"
+    base_dir.mkdir()
+    (base_dir / "base.yaml").write_text("_base_: ${config_path}.base.yaml\ndata_directory: ${working_directory}/data\n")
+    (tmp_path / "config.yaml.base.yaml").write_text("value: base\n")
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(
+        "_base_: ${working_directory}/bases/base.yaml\n"
+        "output_directory: ${working_directory}/outputs\n"
+        "source_config: ${config_path}\n"
+    )
+
     config = load_config(config_path)
 
-    assert config.config_path == "from_file"
-    assert config.working_directory == "from_file"
+    assert config.value == "base"
+    assert config.data_directory == str(tmp_path.resolve() / "data")
+    assert config.output_directory == str(tmp_path.resolve() / "outputs")
+    assert config.source_config == str(config_path)
+    assert "_base_" not in config
+
+
+def test_load_config_base_with_path_overrides(tmp_path: Path) -> None:
+    override_dir = tmp_path / "override"
+    override_dir.mkdir()
+    (override_dir / "base.yaml").write_text("_base_: ${config_path}.base.yaml\n")
+    (override_dir / "config.yaml.base.yaml").write_text("value: override\n")
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(
+        "_base_: ${working_directory}/base.yaml\n"
+        "output_directory: ${working_directory}/outputs\n"
+        "source_config: ${config_path}\n"
+    )
+
+    cli_dir = tmp_path / "cli"
+    config = load_config(
+        config_path,
+        overrides={"config_path": str(override_dir / "config.yaml"), "working_directory": str(override_dir)},
+        cli_overrides={"config_path": str(cli_dir / "config.yaml"), "working_directory": str(cli_dir)},
+    )
+
+    assert config.value == "override"
+    assert config.working_directory == str(cli_dir)
+    assert config.output_directory == str(cli_dir / "outputs")
+    assert config.source_config == str(cli_dir / "config.yaml")
 
 
 def test_load_config_print_option(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> None:
