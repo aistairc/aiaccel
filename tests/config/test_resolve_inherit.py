@@ -20,7 +20,6 @@ def test_resolve_inherit() -> None:
             "E": {"EE": "ee"},
         }
     )
-    resolved_config = resolve_inherit(loaded_config)
     expected_config = {
         "A": [{"CC": "cc", "AA": "aa", "BB": "bb"}, {"AAA": "aaa"}],
         "B": {"AA": "dummy", "BB": "bb"},
@@ -28,6 +27,8 @@ def test_resolve_inherit() -> None:
         "D": {"EE": "ee"},
         "E": {"EE": "ee"},
     }
+
+    resolved_config = resolve_inherit(loaded_config)
 
     assert resolved_config == expected_config
 
@@ -41,8 +42,6 @@ def test_resolve_inherit_multiple_conflicting_sources() -> None:
         }
     )
 
-    resolved_config = resolve_inherit(config)
-
     expected_config = {
         "base1": {"value": "base1", "base1_only": "base1"},
         "base2": {"value": "base2", "base2_only": "base2"},
@@ -52,6 +51,8 @@ def test_resolve_inherit_multiple_conflicting_sources() -> None:
             "base2_only": "base2",
         },
     }
+
+    resolved_config = resolve_inherit(config)
 
     assert resolved_config == expected_config
 
@@ -102,9 +103,12 @@ def test_resolve_inherit_preserves_unrelated_interpolation() -> None:
         }
     )
 
+    expected_unresolved_alias = "${source}"
+    expected_alias = {"value": "source"}
+
     resolved_config = resolve_inherit(config)
     unresolved_config = oc.to_container(resolved_config, resolve=False)
 
     assert isinstance(unresolved_config, dict)
-    assert unresolved_config["alias"] == "${source}"
-    assert resolved_config.alias == {"value": "source"}
+    assert unresolved_config["alias"] == expected_unresolved_alias
+    assert resolved_config.alias == expected_alias

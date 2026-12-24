@@ -11,10 +11,14 @@ from aiaccel.config.config import merge_config
 
 
 def test_merge_config() -> None:
-    config = merge_config({"value": "base", "values": [1, 2]}, None, {"value": "override"})
+    base_config = {"value": "base", "values": [1, 2]}
+    overrides = {"value": "override"}
+    expected_config = {"value": "override", "values": [1, 2]}
+
+    config = merge_config(base_config, None, overrides)
 
     assert isinstance(config, DictConfig)
-    assert config == {"value": "override", "values": [1, 2]}
+    assert config == expected_config
     assert merge_config(None) == {}
 
 
