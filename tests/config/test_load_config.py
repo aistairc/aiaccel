@@ -30,8 +30,8 @@ def test_load_config_list_root(tmp_path: Path) -> None:
     config_path = tmp_path / "config.yaml"
     config_path.write_text("- file\n")
 
-    with pytest.raises(TypeError, match="Cannot merge"):
-        load_config(config_path, overrides=["override"])
+    with pytest.raises(TypeError, match="Configuration must be a mapping"):
+        load_config(config_path)
 
 
 def test_load_config_merge_precedence(tmp_path: Path) -> None:

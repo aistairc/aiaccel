@@ -1,7 +1,11 @@
 # Copyright (C) 2025 National Institute of Advanced Industrial Science and Technology (AIST)
 # SPDX-License-Identifier: MIT
 
+from typing import Any
+
 from pathlib import Path
+
+import pytest
 
 from aiaccel.config.config import load_config_file
 
@@ -308,3 +312,31 @@ def test_load_config_file_defaults(tmp_path: Path) -> None:
         "base_only": "base",
         "grand_base_only": "grand_base",
     }
+
+
+@pytest.mark.parametrize("overrides", [None, ["override"]])
+def test_load_config_file_list_root(tmp_path: Path, overrides: Any) -> None:
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text("- file\n")
+
+    with pytest.raises(TypeError, match="Configuration must be a mapping"):
+        load_config_file(config_path, overrides=overrides)
+
+
+def test_load_config_file_list_base(tmp_path: Path) -> None:
+    base_path = tmp_path / "base.yaml"
+    base_path.write_text("- base\n")
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text("_base_: base.yaml\n")
+
+    with pytest.raises(TypeError, match=r"Configuration must be a mapping: .*base\.yaml"):
+        load_config_file(config_path)
+
+
+def test_load_config_file_nested_list(tmp_path: Path) -> None:
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text("values: [1, 2, 3]\n")
+
+    config = load_config_file(config_path)
+
+    assert config == {"values": [1, 2, 3]}

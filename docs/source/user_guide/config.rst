@@ -83,13 +83,15 @@ configuration layers from lowest to highest priority:
 - ``overrides``;
 - ``cli_overrides``.
 
+The initial YAML file and every ``_base_`` file must have a mapping at the root
+(``DictConfig``), not a list. Nested lists are still supported.
+
 For a key present in multiple layers, the higher-priority layer wins. Earlier files in a
-``_base_`` list take precedence over later files. For mapping configurations, if not
-specified in the initial YAML file, ``config_path`` defaults to the input filename and
-``working_directory`` defaults to its absolute parent directory. These values cannot be
-overridden by base files, and can be referenced in both ``_base_`` and ordinary
-interpolations. ``cli_overrides`` do not affect base selection because they are merged
-after resolving ``_base_``.
+``_base_`` list take precedence over later files. If not specified in the initial YAML
+file, ``config_path`` defaults to the input filename and ``working_directory`` defaults
+to its absolute parent directory. These values cannot be overridden by base files, and
+can be referenced in both ``_base_`` and ordinary interpolations. ``cli_overrides`` do
+not affect base selection because they are merged after resolving ``_base_``.
 
 The loader performs these steps:
 

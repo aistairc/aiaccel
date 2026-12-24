@@ -58,7 +58,7 @@ def setup_omegaconf(mode: str = "|") -> None:
 def prepare_config(
     config_filename: str | Path,
     working_directory: str | Path | None = None,
-    overwrite_config: DictConfig | ListConfig | dict[Any, Any] | list[Any] | None = None,
+    overwrite_config: DictConfig | dict[Any, Any] | None = None,
     *,
     print_config: bool = False,
     save_config: bool = False,
@@ -66,7 +66,7 @@ def prepare_config(
     save_filename: str = "merged_config.yaml",
     load_config_kwargs: dict[str, Any] | None = None,
     print_config_kwargs: dict[str, Any] | None = None,
-) -> DictConfig | ListConfig:
+) -> DictConfig:
     """Compatibility wrapper for :func:`load_config`.
 
     ``prepare_config`` is deprecated. Use :func:`load_config` with explicit
@@ -80,7 +80,7 @@ def prepare_config(
             Path recorded as ``working_directory`` in the loaded configuration.
             If None, the parent directory of config_filename is used.
             Defaults to None.
-        overwrite_config (DictConfig | ListConfig | dict[Any, Any] | list[Any] | None, optional):
+        overwrite_config (DictConfig | dict[Any, Any] | None, optional):
             Configuration that overwrites the loaded configuration before resolving.
             Defaults to None.
         print_config (bool, optional):
@@ -102,7 +102,7 @@ def prepare_config(
             Allows overriding ``line_length`` or ``print`` built-in parameters (e.g., ``file``).
 
     Returns:
-        DictConfig | ListConfig:
+        DictConfig:
             The fully resolved configuration. Use ``print_config=True`` or ``save_config=True`` to
             dump intermediate states.
     """
@@ -120,6 +120,8 @@ def prepare_config(
     parent_config = load_config_kwargs.pop("parent_config", oc.create({}))
     if not isinstance(parent_config, (DictConfig, ListConfig, Node)):
         parent_config = oc.create(parent_config)
+    if not isinstance(parent_config, DictConfig):
+        raise TypeError("parent_config must be a mapping.")
     if load_config_kwargs:
         unexpected_keys = ", ".join(sorted(load_config_kwargs))
         raise TypeError(f"Unexpected load_config_kwargs: {unexpected_keys}")
@@ -147,25 +149,26 @@ def prepare_config(
 def load_config(
     config_filename: str | Path,
     *,
-    overrides: DictConfig | ListConfig | dict[Any, Any] | list[Any] | None = None,
-    cli_overrides: DictConfig | ListConfig | dict[Any, Any] | list[Any] | None = None,
+    overrides: DictConfig | dict[Any, Any] | None = None,
+    cli_overrides: DictConfig | dict[Any, Any] | None = None,
     print_config_enabled: bool = False,
     save_config_enabled: bool = False,
     save_directory: str | Path | None = None,
     save_filename: str = "merged_config.yaml",
     print_config_kwargs: dict[str, Any] | None = None,
-) -> DictConfig | ListConfig:
+) -> DictConfig:
     """Load, merge, and prepare a configuration for use.
 
     Merge priority, from highest to lowest, is ``cli_overrides``,
     ``overrides``, the initial configuration file, automatically generated
     ``config_path`` and ``working_directory`` values, and ``_base_`` files.
 
-    For mapping configurations, the generated path values fill in unspecified
-    paths in the initial file. They and ``overrides`` are applied before resolving
-    ``_base_``. ``cli_overrides`` are merged after resolving ``_base_``, so they do
-    not affect the selection of base files.
+    The generated path values fill in unspecified paths in the initial file.
+    They and ``overrides`` are applied before resolving ``_base_``.
+    ``cli_overrides`` are merged after resolving ``_base_``, so they do not affect
+    the selection of base files.
 
+    The initial file and all base files must contain mapping configurations.
     The optional print occurs before ``_inherit_`` resolution. Saving occurs
     after resolution.
     """
@@ -176,26 +179,26 @@ def load_config(
     }
 
     config = load_config_file(config_filename, overrides=overrides, defaults=defaults)
-    # Preserve the mapping-root requirement of the high-level loader.
-    config = merge_config({}, config, cli_overrides)
+    config = merge_config(config, cli_overrides)
 
     if print_config_enabled:
         print_config(config, **(print_config_kwargs or {}))
 
-    config = resolve_inherit(config)
+    resolved_config = resolve_inherit(config)
+    assert isinstance(resolved_config, DictConfig)
 
     if save_config_enabled:
-        save_config(config, save_directory=save_directory, save_filename=save_filename)
+        save_config(resolved_config, save_directory=save_directory, save_filename=save_filename)
 
-    return config
+    return resolved_config
 
 
 def load_config_file(
     config_filename: str | Path,
-    overrides: DictConfig | ListConfig | dict[Any, Any] | list[Any] | None = None,
+    overrides: DictConfig | dict[Any, Any] | None = None,
     *,
     defaults: DictConfig | dict[Any, Any] | None = None,
-) -> DictConfig | ListConfig:
+) -> DictConfig:
     """Load a YAML configuration and recursively resolve its ``_base_`` files.
 
     Defaults and overrides are applied before resolving ``_base_``. The loaded
@@ -204,16 +207,18 @@ def load_config_file(
 
     Args:
         config_filename (str | Path): Path to the configuration
-        overrides (DictConfig | ListConfig | dict[Any, Any] | list[Any] | None):
+        overrides (DictConfig | dict[Any, Any] | None):
             Configuration merged into the loaded file before resolving ``_base_``.
         defaults (DictConfig | dict[Any, Any] | None):
-            Default values for the initial mapping configuration. These are not
-            applied to list configurations or passed to recursive calls. Initial
-            file values take precedence over defaults, which take precedence over
-            values in base files.
+            Default values for the initial configuration. These are not passed to
+            recursive calls. Initial file values take precedence over defaults,
+            which take precedence over values in base files.
 
     Returns:
-        DictConfig | ListConfig: The configuration with ``_base_`` files merged.
+        DictConfig: The configuration with ``_base_`` files merged.
+
+    Raises:
+        TypeError: If a loaded configuration is not a mapping.
 
     """
     if not isinstance(config_filename, Path):
@@ -223,12 +228,15 @@ def load_config_file(
         config_filename = Path.cwd() / config_filename
 
     config = oc.load(config_filename)
-    if defaults is not None and isinstance(config, DictConfig):
+    if not isinstance(config, DictConfig):
+        raise TypeError(f"Configuration must be a mapping: {config_filename}")
+
+    if defaults is not None:
         config = merge_config(defaults, config)
 
-    config = merge_config(config, overrides if overrides is not None else {})
+    config = merge_config(config, overrides)
 
-    if isinstance(config, DictConfig) and "_base_" in config:
+    if "_base_" in config:
         # process _base_
         base_paths = config["_base_"]
         if not isinstance(base_paths, ListConfig):
@@ -244,16 +252,20 @@ def load_config_file(
     return config
 
 
-def merge_config(*configs: Any) -> DictConfig | ListConfig:
-    """Merge configuration layers from lowest to highest priority.
+def merge_config(*configs: DictConfig | dict[Any, Any] | None) -> DictConfig:
+    """Merge mapping configuration layers from lowest to highest priority.
 
     The rightmost non-``None`` configuration takes precedence. For example,
     ``merge_config(defaults, file_config, overrides)`` applies ``overrides`` last.
+
+    Raises:
+        TypeError: If the merged configuration is not a mapping.
     """
     config_layers = [config for config in configs if config is not None]
-    if not config_layers:
-        return oc.create({})
-    return oc.merge(*config_layers)
+    config = oc.merge(*config_layers) if config_layers else oc.create({})
+    if not isinstance(config, DictConfig):
+        raise TypeError("Merged configuration must be a mapping.")
+    return config
 
 
 def print_config(

@@ -45,7 +45,7 @@ class ShellBackend(JobBackend[ShellArguments]):
         if path is None:
             path = Path(str(resources.files("aiaccel.job.apps.config") / cls.config_name))
 
-        config = cast(DictConfig, load_config(Path(path)))
+        config = load_config(Path(path))
 
         if args.print_config:
             print_config(config)
