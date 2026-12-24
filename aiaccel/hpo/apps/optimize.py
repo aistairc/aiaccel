@@ -18,7 +18,7 @@ from omegaconf import OmegaConf as oc  # noqa: N813
 
 from optuna.trial import Trial
 
-from aiaccel.config import pathlib2str_config, prepare_config, print_config
+from aiaccel.config import load_config, pathlib2str_config, print_config
 
 
 def main() -> None:
@@ -52,16 +52,16 @@ Typical usages:
     args = parser.parse_args()
 
     # load config
+    overrides = None
     if args.config is None:
         args.config = resources.files(f"{__package__}.config") / "default.yaml"
         working_directory = Path.cwd().resolve() / f"aiaccel-hpo_{datetime.now():%Y-%m-%d-%H-%M-%S}"
-    else:
-        working_directory = args.config.parent.resolve()
+        overrides = {"working_directory": str(working_directory)}
 
-    config = prepare_config(
+    config = load_config(
         config_filename=args.config,
-        working_directory=working_directory,
-        overwrite_config=oc.from_cli(oc_args),
+        overrides=overrides,
+        cli_overrides=oc.from_cli(oc_args),
     )
 
     if len(args.command) > 0:

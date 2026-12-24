@@ -8,14 +8,13 @@ from pathlib import Path
 import warnings
 
 from hydra.utils import instantiate
-from omegaconf import DictConfig, ListConfig
-from omegaconf import OmegaConf as oc  # noqa: N813
+from omegaconf import DictConfig
 
 from torch import nn
 
 from huggingface_hub import snapshot_download
 
-from aiaccel.config import prepare_config
+from aiaccel.config import load_config, merge_config
 
 logger = logging.getLogger(__name__)
 
@@ -31,10 +30,10 @@ def load_checkpoint(
     model_path: str | Path,
     config_name: str = "merged_config.yaml",
     device: str = "cuda",
-    overwrite_config: DictConfig | ListConfig | dict[Any, Any] | list[Any] | None = None,
+    overwrite_config: DictConfig | dict[Any, Any] | None = None,
     strict: bool | None = None,
     weights_only: bool | None = None,
-) -> tuple[nn.Module, DictConfig | ListConfig]:
+) -> tuple[nn.Module, DictConfig]:
     """
     Load a PyTorch Lightning model from a pre-trained checkpoint.
 
@@ -49,7 +48,7 @@ def load_checkpoint(
             For Hugging Face, use the format "hf://<repo_id>".
         config_name (str): The name of the configuration file to load. Default is "merged_config.yaml".
         device (str): The device to map the model to. Default is "cuda".
-        overwrite_config (DictConfig | ListConfig | dict | list | None): Optional configuration overrides.
+        overwrite_config (DictConfig | dict | None): Optional configuration overrides.
         strict (bool | None): Override task.strict; None keeps the existing configuration or Lightning default.
         weights_only (bool | None): Override task.weights_only; None preserves the existing setting.
     """
@@ -70,9 +69,9 @@ def load_checkpoint(
     if weights_only is not None:
         task_options["weights_only"] = weights_only
     if task_options:
-        overwrite_config = oc.merge(overwrite_config if overwrite_config is not None else {}, {"task": task_options})
+        overwrite_config = merge_config(overwrite_config, {"task": task_options})
 
-    config = prepare_config(model_path / config_name, overwrite_config=overwrite_config)
+    config = load_config(model_path / config_name, cli_overrides=overwrite_config)
     config.task._target_ += ".load_from_checkpoint"
 
     checkpoint_path = get_checkpoint_path(model_path, config.checkpoint_filename)

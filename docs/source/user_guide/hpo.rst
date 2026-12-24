@@ -61,23 +61,25 @@ Internally, ``aiaccel-hpo optimize`` is roughly equivalent to the following:
 .. code-block:: python
     :caption: Simplified optimization flow
 
+    overrides = None
     if args.config is None:
         config_filename = default_config_path
-        working_directory = generated_working_directory
+        overrides = {"working_directory": str(generated_working_directory)}
     else:
         config_filename = args.config
-        working_directory = args.config.parent.resolve()
 
-    config = prepare_config(
+    config = load_config(
         config_filename=config_filename,
-        working_directory=working_directory,
-        overwrite_config=oc.from_cli(oc_args),
+        overrides=overrides,
+        cli_overrides=oc.from_cli(oc_args),
     )
 
     if len(args.command) > 0:
         config.command = args.command
 
     print_config(config)
+    config.working_directory = Path(config.working_directory)
+    config.working_directory.mkdir(parents=True, exist_ok=True)
     with open(config.working_directory / "merged_config.yaml", "w") as f:
         oc.save(pathlib2str_config(config), f)
 

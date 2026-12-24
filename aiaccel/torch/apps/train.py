@@ -6,13 +6,12 @@ from argparse import ArgumentParser
 import logging
 
 from hydra.utils import instantiate
-from omegaconf import DictConfig
 from omegaconf import OmegaConf as oc  # noqa: N813
 
 import lightning as lt
 
 from aiaccel.config import (
-    prepare_config,
+    load_config,
 )
 from aiaccel.config.git import collect_git_status_from_config, print_git_status
 from aiaccel.job.utils import get_rank
@@ -28,14 +27,13 @@ def main() -> None:
 
     rank = get_rank()
     is_rank_zero = rank == 0
-    config = prepare_config(
+    config = load_config(
         config_filename=args.config,
-        overwrite_config=oc.from_cli(unk_args),
-        print_config=is_rank_zero,
-        save_config=is_rank_zero,
+        cli_overrides=oc.from_cli(unk_args),
+        print_config_enabled=is_rank_zero,
+        save_config_enabled=is_rank_zero,
         save_filename="merged_config.yaml",
     )
-    assert isinstance(config, DictConfig)
 
     if is_rank_zero:
         status_list = collect_git_status_from_config(config)

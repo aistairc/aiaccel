@@ -23,8 +23,8 @@ All of these utilities live under the ``aiaccel.config`` namespace.
  Basic Usage
 *************
 
-The typical workflow is to call :func:`~aiaccel.config.prepare_config`, optionally merge
-command-line overrides, and then instantiate objects from ``_target_`` definitions via
+The typical workflow is to call :func:`~aiaccel.config.load_config` with explicit
+override layers, and then instantiate objects from ``_target_`` definitions via
 `hydra.utils.instantiate
 <https://hydra.cc/docs/advanced/instantiate_objects/overview/>`_.
 
@@ -41,7 +41,7 @@ command-line overrides, and then instantiate objects from ``_target_`` definitio
     from argparse import ArgumentParser
 
     from aiaccel.config import (
-        prepare_config,
+        load_config,
         print_config,
     )
     from hydra.utils import instantiate
@@ -51,9 +51,9 @@ command-line overrides, and then instantiate objects from ``_target_`` definitio
     parser.add_argument("config", type=str, help="Config file in YAML format")
     args, unk_args = parser.parse_known_args()
 
-    config = prepare_config(
+    config = load_config(
         args.config,
-        overwrite_config=oc.from_cli(unk_args),
+        cli_overrides=oc.from_cli(unk_args),
     )
     print_config(config)  # optional; useful while iterating on configs
 
@@ -74,17 +74,46 @@ overrides such as
 
     python example.py config.yaml model.num_classes=20
 
-:func:`~aiaccel.config.prepare_config` is the high-level entry point. Internally it:
+:func:`~aiaccel.config.load_config` is the high-level entry point. It applies these
+configuration layers from lowest to highest priority:
+
+- the recursively loaded ``_base_`` files;
+- automatically generated ``config_path`` and ``working_directory`` values;
+- the initial YAML file;
+- ``overrides``;
+- ``cli_overrides``.
+
+The initial YAML file and every ``_base_`` file must have a mapping at the root
+(``DictConfig``), not a list. Nested lists are still supported.
+
+For a key present in multiple layers, the higher-priority layer wins. Earlier files in a
+``_base_`` list take precedence over later files. If not specified in the initial YAML
+file, ``config_path`` defaults to the input filename and ``working_directory`` defaults
+to its absolute parent directory. These values cannot be overridden by base files, and
+can be referenced in both ``_base_`` and ordinary interpolations. ``cli_overrides`` do
+not affect base selection because they are merged after resolving ``_base_``.
+
+The loader performs these steps:
 
 - calls :func:`~aiaccel.config.setup_omegaconf` to register aiaccel's custom resolvers;
-- calls :func:`~aiaccel.config.load_config` to read the YAML file and resolve ``_base_``
-  recursively;
-- merges ``overwrite_config`` if provided;
+- generates default values for ``config_path`` and ``working_directory``;
+- calls :func:`~aiaccel.config.load_config_file` to read the YAML file, apply the path
+  defaults via its ``defaults`` argument and apply ``overrides`` before resolving
+  ``_base_`` recursively;
+- merges ``cli_overrides`` into the loaded configuration;
+- optionally prints the merged config before resolving ``_inherit_``;
 - calls :func:`~aiaccel.config.resolve_inherit` to expand ``_inherit_`` references;
-- optionally prints or saves the fully merged config.
+- optionally saves the resolved config.
 
-Use :func:`~aiaccel.config.load_config` directly only when you need low-level control
-over the loading step before inheritance resolution.
+``prepare_config`` remains as a deprecated compatibility wrapper. It retains the
+original priority of its generated path values over values in the initial YAML file. The
+former low-level ``load_config(config_filename, parent_config=...)`` API is now named
+``load_config_file(config_filename, overrides=...)``; update direct low-level callers to
+use that name. ``load_config`` is now the complete high-level loading API.
+
+The low-level ``load_config_file(defaults=...)`` applies mapping defaults before
+resolving ``_base_``. They have lower priority than the initial YAML file and overrides,
+but higher priority than base files. They are not passed again to recursive calls.
 
 Using ``_base_`` to inherit files
 =================================
@@ -115,8 +144,8 @@ precedence over all base files.
     n_max_jobs: 4
 
 Here ``config_base.yaml`` is loaded first and ``config.yaml`` overwrites any overlapping
-values. Because :func:`~aiaccel.config.load_config` resolves ``_base_`` recursively,
-base files can themselves declare additional bases.
+values. Because :func:`~aiaccel.config.load_config_file` resolves ``_base_``
+recursively, base files can themselves declare additional bases.
 
 Reusing fragments with ``_inherit_``
 ====================================
@@ -170,7 +199,7 @@ Resolvers registered by :func:`~aiaccel.config.setup_omegaconf`
   locate the on-disk path of a Python package. Example: ``dataset_root:
   ${resolve_pkg_path:aiaccel}/examples/data``
 
-The setup is idempotent, so calling :func:`~aiaccel.config.prepare_config` or
+The setup is idempotent, so calling :func:`~aiaccel.config.load_config` or
 :func:`~aiaccel.config.print_config` repeatedly is safe. Internally the resolvers are
 registered with ``oc.register_new_resolver(..., replace=True)``, so aiaccel's
 definitions take precedence even if the same names were registered elsewhere.

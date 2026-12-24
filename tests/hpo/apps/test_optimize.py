@@ -9,10 +9,11 @@ import shutil
 import subprocess
 
 from hydra.utils import instantiate
+from omegaconf import OmegaConf as oc  # noqa: N813
 
 import pytest
 
-from aiaccel.config import prepare_config
+from aiaccel.config import load_config
 
 
 @pytest.fixture()
@@ -42,9 +43,23 @@ def test_from_config(workspace_factory: Callable[..., AbstractContextManager[Pat
 
         assert (workspace / "optuna.db").exists()
 
-        config = prepare_config(workspace / "merged_config.yaml")
+        config = load_config(workspace / "merged_config.yaml")
         study = instantiate(config.study)
         assert len(study.get_trials()) == 15
+
+
+def test_from_config_working_directory(workspace_factory: Callable[..., AbstractContextManager[Path]]) -> None:
+    with workspace_factory() as workspace:
+        config_path = workspace / "config.yaml"
+        working_directory = workspace / "custom"
+        config = oc.merge(oc.load(config_path), {"working_directory": str(working_directory), "n_trials": 0})
+        oc.save(config, config_path)
+
+        subprocess.run("aiaccel-hpo optimize --config=config.yaml", shell=True, check=True)
+
+        assert (working_directory / "optuna.db").exists()
+        assert (working_directory / "merged_config.yaml").exists()
+        assert not (workspace / "merged_config.yaml").exists()
 
 
 def test_from_cli(workspace_factory: Callable[..., AbstractContextManager[Path]]) -> None:
@@ -63,7 +78,7 @@ def test_from_cli(workspace_factory: Callable[..., AbstractContextManager[Path]]
         )
         subprocess.run(cmd, shell=True, check=True)
 
-        config = prepare_config(workspace / "cli" / "merged_config.yaml")
+        config = load_config(workspace / "cli" / "merged_config.yaml")
         study = instantiate(config.study)
         best_value = study.best_trial.value
 
@@ -71,7 +86,7 @@ def test_from_cli(workspace_factory: Callable[..., AbstractContextManager[Path]]
     with workspace_factory() as workspace:
         subprocess.run("aiaccel-hpo optimize --config=config.yaml", shell=True, check=True)
 
-        config = prepare_config(workspace / "merged_config.yaml")
+        config = load_config(workspace / "merged_config.yaml")
         study = instantiate(config.study)
 
     assert best_value == study.best_trial.value
@@ -82,7 +97,7 @@ def test_resume(workspace_factory: Callable[..., AbstractContextManager[Path]]) 
         subprocess.run("aiaccel-hpo optimize --config=config.yaml", shell=True, check=True)
         subprocess.run("aiaccel-hpo optimize --config=config.yaml", shell=True, check=True)
 
-        config = prepare_config(workspace / "merged_config.yaml")
+        config = load_config(workspace / "merged_config.yaml")
         study = instantiate(config.study)
         assert len(study.get_trials()) == 30
 
@@ -91,7 +106,7 @@ def test_multi_objective(workspace_factory: Callable[..., AbstractContextManager
     with workspace_factory("multi_objective") as workspace:
         subprocess.run("aiaccel-hpo optimize --config=config.yaml", shell=True, check=True)
 
-        config = prepare_config(workspace / "merged_config.yaml")
+        config = load_config(workspace / "merged_config.yaml")
         study = instantiate(config.study)
 
         assert len(study.get_trials()) == 15
@@ -116,6 +131,6 @@ def test_from_cli_and_config(workspace_factory: Callable[..., AbstractContextMan
 
         assert (workspace / "optuna.db").exists()
 
-        config = prepare_config(workspace / "merged_config.yaml")
+        config = load_config(workspace / "merged_config.yaml")
         study = instantiate(config.study)
         assert len(study.get_trials()) == 30
