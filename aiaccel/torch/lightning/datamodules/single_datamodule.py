@@ -20,7 +20,8 @@ class SingleDataModule(lt.LightningDataModule):
     Attributes:
         train_dataset_fn (Callable[..., Dataset[str]]): A callable function to create the training dataset.
         val_dataset_fn (Callable[..., Dataset[str]]): A callable function to create the validation dataset.
-        batch_size (int): The batch size for the DataLoader.
+        batch_size (int): The batch size for the training DataLoader.
+        val_batch_size (int | None): The validation batch size. Defaults to the training batch size if None.
         use_cache (bool): Whether to cache the datasets. Defaults to False.
         use_scatter (bool): Whether to scatter the datasets. Defaults to True.
         num_workers (int): Number of workers for the DataLoader. Defaults to 10.
@@ -33,7 +34,7 @@ class SingleDataModule(lt.LightningDataModule):
             Returns the DataLoader for the training dataset.
         val_dataloader() -> DataLoader:
             Returns the DataLoader for the validation dataset.
-        _create_dataloader(dataset, **kwargs: Any) -> DataLoader:
+        _create_dataloader(dataset, batch_size: int, **kwargs: Any) -> DataLoader:
             Internal method to create a DataLoader for a given dataset with specified configurations.
     """
 
@@ -47,6 +48,7 @@ class SingleDataModule(lt.LightningDataModule):
         num_workers: int = 10,
         common_args: dict[str, Any] | None = None,
         val_shuffle: bool = True,
+        val_batch_size: int | None = None,
     ):
         super().__init__()
 
@@ -56,6 +58,7 @@ class SingleDataModule(lt.LightningDataModule):
         self.common_args = common_args if common_args is not None else {}
 
         self.batch_size = batch_size
+        self.val_batch_size = batch_size if val_batch_size is None else val_batch_size
 
         self.use_cache = use_cache
         self.use_scatter = use_scatter
@@ -84,10 +87,10 @@ class SingleDataModule(lt.LightningDataModule):
         else:
             raise ValueError("`stage` is not 'fit'.")
 
-    def _create_dataloader(self, dataset: Dataset[Any], **kwargs: Any) -> DataLoader[Any]:
+    def _create_dataloader(self, dataset: Dataset[Any], batch_size: int, **kwargs: Any) -> DataLoader[Any]:
         return DataLoader(
             dataset=dataset,
-            batch_size=self.batch_size,
+            batch_size=batch_size,
             num_workers=self.num_workers,
             persistent_workers=True,
             pin_memory=True,
@@ -95,7 +98,9 @@ class SingleDataModule(lt.LightningDataModule):
         )
 
     def train_dataloader(self) -> DataLoader[Any]:
-        return self._create_dataloader(self.train_dataset, drop_last=True, shuffle=True)
+        return self._create_dataloader(self.train_dataset, batch_size=self.batch_size, drop_last=True, shuffle=True)
 
     def val_dataloader(self) -> DataLoader[Any]:
-        return self._create_dataloader(self.val_dataset, drop_last=False, shuffle=self.val_shuffle)
+        return self._create_dataloader(
+            self.val_dataset, batch_size=self.val_batch_size, drop_last=False, shuffle=self.val_shuffle
+        )
