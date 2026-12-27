@@ -37,7 +37,8 @@ def test_write_job_script(tmp_path: Path) -> None:
     backend = LocalBackend(args, OmegaConf.create({}))
     script = "#! /bin/bash\necho hello\n"
 
-    path = backend._write_job_script(script)
+    path = backend._job_script_path()
+    backend._write_job_script(script, path)
 
     assert path == args.log_filename.with_suffix(".sh")
     assert path.read_text() == script
