@@ -9,8 +9,8 @@ def get_rank(default: int = 0) -> int:
 
     The environment variables are checked in the following order:
     ``GLOBAL_RANK``, ``RANK``, ``OMPI_COMM_WORLD_RANK``, ``PMI_RANK``,
-    ``MV2_COMM_WORLD_RANK``, and ``SLURM_PROCID``. Variables whose values
-    cannot be converted to integers are ignored.
+    ``MV2_COMM_WORLD_RANK``, ``SLURM_PROCID``, and ``LOCAL_RANK``. Variables
+    whose values cannot be converted to integers are ignored.
 
     Args:
         default (int, optional): Value to return when none of the supported
@@ -28,6 +28,7 @@ def get_rank(default: int = 0) -> int:
         "PMI_RANK",  # MPICH / Intel MPI
         "MV2_COMM_WORLD_RANK",  # MVAPICH2
         "SLURM_PROCID",  # Slurm
+        "LOCAL_RANK",  # Single-node launcher fallback (e.g. ABCI)
     ]:
         rank = os.environ.get(key)
         if rank is not None:
